@@ -15,6 +15,8 @@ Usage:
   python eval/run_eval.py                      # POST http://127.0.0.1:8787/api/plan if the server is up,
                                                # otherwise import the planner in-process
   python eval/run_eval.py --planner keyword    # force the offline keyword fallback (no OpenAI call)
+  python eval/run_eval.py --variant fixed      # same cases, in-process, with the one fix in
+                                               # eval/restatement_fix.py applied
   python eval/run_eval.py --compare eval/results/BEFORE.json eval/results/AFTER.json
 
 Each run prints a scorecard and writes eval/results/<UTC timestamp>.json.
@@ -351,7 +353,8 @@ def _display(path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score the errand planner on the fixed cases in eval/cases.json.")
-    parser.add_argument("--variant", choices=["baseline"], default="baseline")
+    parser.add_argument("--variant", choices=["baseline", "fixed"], default="baseline",
+                        help="fixed: in-process, with the one fix in eval/restatement_fix.py applied")
     parser.add_argument("--planner", choices=["auto", "keyword"], default="auto",
                         help="auto: the running server if it is up, else in-process. "
                              "keyword: in-process with the OpenAI key removed, so the offline fallback answers.")
@@ -373,12 +376,16 @@ def main(argv: list[str] | None = None) -> int:
 
     cases_path = Path(args.cases)
     cases = load_cases(cases_path)
-    health = server_health(args.url) if args.planner == "auto" else None
+    # the fix lives in eval/, not in the running server, so the fixed variant always runs in-process
+    health = server_health(args.url) if args.planner == "auto" and args.variant == "baseline" else None
     if health:
         mode, plan_fn, has_key = "http", http_planner(args.url), bool(health.get("openai_key"))
     else:
         mode, plan_fn = "direct", direct_planner(force_keyword=args.planner == "keyword")
         has_key = bool(os.getenv("OPENAI_API_KEY"))
+    if args.variant == "fixed":
+        import restatement_fix
+        plan_fn = restatement_fix.fixed_planner(plan_fn)
 
     out_dir = Path(args.out_dir)
     while True:   # one file per second-resolution timestamp
@@ -389,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     rows = run_cases(cases, plan_fn)
     result = {
         "meta": {"started_at": started_at, "variant": args.variant, "mode": mode,
+                 "fix": "eval/restatement_fix.py" if args.variant == "fixed" else None,
                  "url": args.url if mode == "http" else None, "planner_requested": args.planner,
                  "openai_key_available": has_key, "language_hint": "case language",
                  "cases_file": _display(cases_path),
@@ -399,6 +407,13 @@ def main(argv: list[str] | None = None) -> int:
     }
     path = write_results(result, out_dir)
     print(format_scorecard(result))
+    if args.variant == "fixed":
+        print("\nvariant fixed: the planner ran in-process with eval/restatement_fix.py applied "
+              "(app/ and errand/ are unchanged)")
+        untouched = sum(n for name, n in result["summary"]["planners"].items() if name != "keyword-stub")
+        if untouched:
+            print(f"note: {untouched} of {len(rows)} answers did not come from the keyword fallback, "
+                  "so this fix does not change them; use --planner keyword to measure it")
     print(f"\nSaved {_display(path)}")
     return 0
 
