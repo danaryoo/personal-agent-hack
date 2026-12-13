@@ -69,9 +69,9 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:22px;margi
 </main>
 <script>
 const T = {
- pa:{title:"ਕੰਮ ਵਾਲਾ ਏਜੰਟ (ਟੈਸਟ)", talk:"📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ", hang:"⏹ ਗੱਲ ਖ਼ਤਮ ਕਰੋ", mic:"🎙️ ਬੋਲੋ", hint:"ਬਟਨ ਦਬਾ ਕੇ ਬੋਲੋ, ਫਿਰ ਦੁਬਾਰਾ ਦਬਾਓ", ph:"ਜਾਂ ਇੱਥੇ ਲਿਖੋ", said:"ਤੁਸੀਂ ਕਿਹਾ:", run:"ਇਹ ਕੰਮ ਕਰੋ", review:"ਜਾਂਚ ਵਾਲਾ ਪੰਨਾ:", yes:"ਹਾਂ", no:"ਨਹੀਂ", disabled:"ਟੈਸਟ ਵਿੱਚ ਪੱਕਾ ਕਰਨਾ ਬੰਦ ਹੈ; ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੇ ਰੁਕ ਗਏ", cancelled:"ਠੀਕ ਹੈ, ਰੱਦ ਕਰ ਦਿੱਤਾ", d:"ਤਾਰੀਖ਼", t:"ਸਮਾਂ", loc:"ਥਾਂ", addr:"ਪਤਾ", test:"ਟੈਸਟ", speech:"pa-IN", name:"Punjabi"},
- es:{title:"Agente de trámites (prueba)", talk:"📞 Hablar con el agente", hang:"⏹ Terminar", mic:"🎙️ Hablar", hint:"Toque el botón y hable; toque otra vez para terminar", ph:"o escriba aquí", said:"Usted dijo:", run:"Hacer esta tarea", review:"Pantalla de revisión:", yes:"Sí", no:"No", disabled:"Confirmar está desactivado en pruebas; nos detuvimos en la revisión", cancelled:"Está bien, cancelado", d:"Fecha", t:"Hora", loc:"Lugar", addr:"Dirección", test:"Prueba", speech:"es-US", name:"Spanish"},
- en:{title:"Errand agent (test)", talk:"📞 Talk to agent", hang:"⏹ End call", mic:"🎙️ Talk", hint:"Tap the button and speak; tap again to stop", ph:"or type here", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
+ pa:{chat:"ਗੱਲਬਾਤ", ask:"ਕੀ ਮੈਂ ਇਹ ਕੰਮ ਕਰਾਂ?", title:"ਕੰਮ ਵਾਲਾ ਏਜੰਟ (ਟੈਸਟ)", talk:"📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ", hang:"⏹ ਗੱਲ ਖ਼ਤਮ ਕਰੋ", mic:"🎙️ ਬੋਲੋ", hint:"ਬਟਨ ਦਬਾ ਕੇ ਬੋਲੋ, ਫਿਰ ਦੁਬਾਰਾ ਦਬਾਓ", ph:"ਜਾਂ ਇੱਥੇ ਲਿਖੋ", said:"ਤੁਸੀਂ ਕਿਹਾ:", run:"ਇਹ ਕੰਮ ਕਰੋ", review:"ਜਾਂਚ ਵਾਲਾ ਪੰਨਾ:", yes:"ਹਾਂ", no:"ਨਹੀਂ", disabled:"ਟੈਸਟ ਵਿੱਚ ਪੱਕਾ ਕਰਨਾ ਬੰਦ ਹੈ; ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੇ ਰੁਕ ਗਏ", cancelled:"ਠੀਕ ਹੈ, ਰੱਦ ਕਰ ਦਿੱਤਾ", d:"ਤਾਰੀਖ਼", t:"ਸਮਾਂ", loc:"ਥਾਂ", addr:"ਪਤਾ", test:"ਟੈਸਟ", speech:"pa-IN", name:"Punjabi"},
+ es:{chat:"Conversación", ask:"¿Quiere que lo haga?", title:"Agente de trámites (prueba)", talk:"📞 Hablar con el agente", hang:"⏹ Terminar", mic:"🎙️ Hablar", hint:"Toque el botón y hable; toque otra vez para terminar", ph:"o escriba aquí", said:"Usted dijo:", run:"Hacer esta tarea", review:"Pantalla de revisión:", yes:"Sí", no:"No", disabled:"Confirmar está desactivado en pruebas; nos detuvimos en la revisión", cancelled:"Está bien, cancelado", d:"Fecha", t:"Hora", loc:"Lugar", addr:"Dirección", test:"Prueba", speech:"es-US", name:"Spanish"},
+ en:{chat:"Conversation", ask:"Should I run this?", title:"Errand agent (test)", talk:"📞 Talk to agent", hang:"⏹ End call", mic:"🎙️ Talk", hint:"Tap the button and speak; tap again to stop", ph:"or type here", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
 };
 const YES = /^\s*(yes|yeah|yep|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ)\b/i;
 let lang = "pa", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
@@ -83,7 +83,7 @@ function setLang(l){ lang = l; const t = T[l];
   document.querySelectorAll("#langs button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
   $("title").textContent = t.title; $("talk").textContent = rtOn ? t.hang : t.talk; $("mic").textContent = t.mic; $("micHint").textContent = t.hint; $("txt").placeholder = t.ph;
   $("youSaidL").textContent = t.said; $("runBtn").textContent = t.run; $("reviewL").textContent = t.review;
-  $("yesBtn").textContent = t.yes; $("noBtn").textContent = t.no; }
+  $("chatL").textContent = t.chat; $("yesBtn").textContent = t.yes; $("noBtn").textContent = t.no; }
 document.querySelectorAll("#langs button").forEach(b => b.onclick = () => setLang(b.dataset.l));
 $("modeToggle").onclick = () => { backup = !backup; $("backupMode").classList.toggle("hide", !backup); $("liveMode").classList.toggle("hide", backup);
   $("modeToggle").textContent = backup ? "Live voice mode" : "Backup mode"; if (backup) hangup(); };
@@ -96,12 +96,17 @@ function chat(role, text, id){ let el = id && document.getElementById("c_" + id)
 let pc = null, dc = null, micStream = null, rtOn = false, rtRunId = null, greeted = false;
 const agentBuf = {};
 function send(ev){ if (dc && dc.readyState === "open") dc.send(JSON.stringify(ev)); }
+let respActive = false, respQueued = null;
+function requestResponse(extra){ if (!rtOn) return;
+  if (respActive) { respQueued = respQueued || extra || {}; return; }
+  respActive = true; send(Object.assign({type:"response.create"}, extra || {})); }
+function responseEnded(){ respActive = false; if (respQueued) { const q = respQueued; respQueued = null; setTimeout(() => requestResponse(q), 150); } }
 
 function instructions(){
   return "You are a warm, patient errand agent helping non-technical immigrants book appointments (blood test at Quest Diagnostics, DMV, passport). " +
   "The user picked " + T[lang].name + ". Speak in " + T[lang].name + " unless the user clearly speaks another language (Punjabi, Spanish or English); then switch to theirs. " +
   "Use very short, simple sentences. Never ask for payment, card details or passwords. The patient is always the fake test patient; never ask for real personal data.\n" +
-  "Flow:\n1) Greet briefly and ask what they need.\n2) When they ask for an errand, call plan_errand with their words. Say the restatement it returns, then ask: 'Should I run this?' Wait for their answer.\n" +
+  "Flow:\n1) Greet briefly and ask what they need.\n2) When they ask for an errand, call plan_errand with their words. Say the restatement it returns, then ask, in the user's language: '" + T[lang].ask + "' Wait for their answer.\n" +
   "3) Only after a clear spoken yes, call run_errand with the fields from plan_errand. Tell them you are working on it.\n" +
   "4) After run_errand, do NOT call get_run_status to check progress and do not keep talking about waiting; the app sends you a message when the run finishes. Stay quiet or say one short line. When the run is ready, read back the date, time and place from the review details, then ask them to say yes to confirm.\n" +
   "5) Only after an explicit second yes, call confirm_errand with yes=true. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
@@ -109,7 +114,7 @@ function instructions(){
 }
 const TOOLS = [
   {type:"function", name:"plan_errand", description:"Understand the user's spoken request. Returns a restatement in their language and structured fields.",
-   parameters:{type:"object", properties:{transcript:{type:"string"}, language:{type:"string", enum:["pa","es","en"]}}, required:["transcript"]}},
+   parameters:{type:"object", properties:{transcript:{type:"string", description:"The user's request, exactly as they said it"}, language:{type:"string", enum:["pa","es","en"]}}, required:["transcript"]}},
   {type:"function", name:"run_errand", description:"Start the web errand AFTER the user said yes to 'Should I run this?'. Returns a run_id. Progress is reported later.",
    parameters:{type:"object", properties:{task:{type:"string"}, language:{type:"string"}, preferences:{type:"object", properties:{date_window:{type:["string","null"]}, time_of_day:{type:["string","null"]}}}}}},
   {type:"function", name:"get_run_status", description:"Get the current status, say line and review details of a run.",
@@ -131,7 +136,9 @@ function showReview(s){ const rd = s.review_details || {}, t = T[lang];
   $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time]].map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
   if (!rtOn) gate = 2; }
 
-async function toolPlan(a){ const r = await api("/api/plan", {transcript: a.transcript || "", language: a.language || lang});
+let lastUserText = "";
+async function toolPlan(a){ const said = (a.transcript && a.transcript.trim()) || lastUserText;
+  const r = await api("/api/plan", {transcript: said, language: a.language || lang});
   if (r.body.fields && r.body.fields.language && T[r.body.fields.language]) { /* keep UI language as picked */ }
   plan = r.body; chat("sys", "plan_errand → " + (r.body.restatement || "")); return r.body; }
 
@@ -157,7 +164,7 @@ function watchRun(id){ let lastSay = 0, announced = false;
     setTimeout(poll, 1500); };
   poll(); }
 function sayToAgent(text){ if (!rtOn) return; send({type:"conversation.item.create", item:{type:"message", role:"system", content:[{type:"input_text", text}]}});
-  send({type:"response.create"}); }
+  requestResponse(); }
 
 async function toolStatus(a){ const id = a.run_id || runId; if (!id) return {error:"no run yet"};
   const s = (await api("/api/run/" + id)).body; renderRun(s);
@@ -181,21 +188,23 @@ async function handleTool(ev){ let a = {}; try { a = JSON.parse(ev.arguments || 
     else out = {error: "unknown tool"};
   } catch(e){ out = {error: String(e)}; }
   send({type:"conversation.item.create", item:{type:"function_call_output", call_id: ev.call_id, output: JSON.stringify(out)}});
-  send({type:"response.create"}); }
+  requestResponse(); }
 
 async function onEvent(ev){
   window.__events.push({rt: ev.type});
   switch (ev.type) {
     case "session.created": case "session.updated":
-      if (!greeted) { greeted = true; send({type:"response.create", response:{instructions: "Greet the user in " + T[lang].name + " in one short sentence and ask what they need."}}); } break;
+      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Greet the user in " + T[lang].name + " in one short sentence and ask what they need."}}); } break;
     case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
-      if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
+      if (ev.transcript) lastUserText = ev.transcript; if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
     case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
       agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], ev.item_id); break;
     case "response.output_audio_transcript.done": case "response.audio_transcript.done":
       chat("agent", ev.transcript || agentBuf[ev.item_id] || "", ev.item_id); break;
     case "response.function_call_arguments.done": await handleTool(ev); break;
-    case "error": log("realtime error: " + JSON.stringify(ev.error || ev).slice(0,200)); break;
+    case "response.created": respActive = true; break;
+    case "response.done": responseEnded(); break;
+    case "error": if ((ev.error || {}).code === "conversation_already_has_active_response") { respQueued = respQueued || {}; break; } log("realtime error: " + JSON.stringify(ev.error || ev).slice(0,200)); break;
   }
 }
 
