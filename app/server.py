@@ -38,6 +38,9 @@ def _hook(rec: dict):
 
 engine.on_step(_hook)
 
+from learning import tracing  # noqa: E402  traceroot: one trace per run (init on startup, wraps run/confirm)
+tracing.install_server(app, globals())
+
 RESTATE = {
     "en": "You want me to book a {label} {when}{tod}. I will stop before confirming and ask you first.",
     "es": "Quiere que le haga una cita: {label} {when}{tod}. Me detendr\u00e9 antes de confirmar y le preguntar\u00e9.",
@@ -199,14 +202,15 @@ def api_run(body: RunIn):
 SAY = {
     "en": {"running": "Working on it, step {n}: {what}.", "review_ready": "I reached the review screen: {test} at {loc}, {date} at {time}. Should I confirm? Say yes or no.",
            "failed": "Sorry, that did not work: {err}.", "blocked": "I can't do that one: {err}.", "cancelled": "Okay, I cancelled it.",
-           "confirmed": "Done, it is confirmed."},
+           "confirmed": "Done, it is confirmed.", "answered": "Here is what I found: {answer}"},
     "es": {"running": "Estoy trabajando, paso {n}: {what}.", "review_ready": "Llegué a la pantalla de revisión: {test} en {loc}, el {date} a las {time}. ¿Confirmo? Diga sí o no.",
            "failed": "Lo siento, no funcionó: {err}.", "blocked": "No puedo hacer eso: {err}.", "cancelled": "Está bien, lo cancelé.",
-           "confirmed": "Listo, está confirmado."},
+           "confirmed": "Listo, está confirmado.", "answered": "Esto es lo que encontré: {answer}"},
     "pa": {"running": "ਮੈਂ ਕੰਮ ਕਰ ਰਿਹਾ ਹਾਂ, ਕਦਮ {n}: {what}।",
            "review_ready": "ਮੈਂ ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੱਕ ਪਹੁੰਚ ਗਿਆ ਹਾਂ: {test}, {loc}, {date}, {time}। ਕੀ ਮੈਂ ਪੱਕਾ ਕਰਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।",
            "failed": "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਨਹੀਂ ਹੋਇਆ: {err}।", "blocked": "ਮੈਂ ਇਹ ਨਹੀਂ ਕਰ ਸਕਦਾ: {err}।",
-           "cancelled": "ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।", "confirmed": "ਹੋ ਗਿਆ, ਪੱਕਾ ਹੈ।"},
+           "cancelled": "ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।", "confirmed": "ਹੋ ਗਿਆ, ਪੱਕਾ ਹੈ।",
+           "answered": "ਮੈਨੂੰ ਇਹ ਪਤਾ ਲੱਗਾ: {answer}"},
 }
 
 
@@ -220,7 +224,8 @@ def _say(r: dict) -> str:
         last = next((x for x in reversed(steps) if x.get("action") not in ("evaluate_js",)), None)
         return t["running"].format(n=len(steps), what=(last or {}).get("target", "starting")[:40])
     return t.get(st, t["failed"]).format(test=rd.get("test", ""), loc=rd.get("location", "").replace("Quest Diagnostics - ", "Quest "),
-                                         date=rd.get("date", ""), time=rd.get("time", ""), err=r.get("error", ""))
+                                         date=rd.get("date", ""), time=rd.get("time", ""), err=r.get("error", ""),
+                                         answer=rd.get("answer", ""))
 
 
 @app.get("/api/run/{run_id}")

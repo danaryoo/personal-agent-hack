@@ -1,3 +1,5 @@
+# Local smoke-test credentials
+.env.smoke-test
 # secrets
 .env
 .env.*

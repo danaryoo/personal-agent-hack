@@ -14,10 +14,11 @@
 Hooks: on_step(fn), on_policy(fn).   ERRAND_STUB=1 -> instant fake data.   ERRAND_SANDBOX=smolvm -> run in VM.
 """
 from __future__ import annotations
-import json, os, re, shutil, subprocess, time, uuid
+import json, os, re, shutil, subprocess, threading, time, uuid
 from datetime import date, timedelta
 from typing import Callable, Optional
 
+from . import live
 from . import policy as P
 
 STEP_HOOKS: list[Callable[[dict], None]] = []
@@ -138,6 +139,39 @@ def _stub(task, patient, language, playbook, prefs, pol, log, task_type="quest",
             "metrics": {"notte_session_id": "stub-session", "notte_viewer_url": None, "notte_replay_url": None}}
 
 
+def _dispatch(line: str) -> None:
+    """Replay one event printed by errand.worker into the host's hooks while the VM is still running."""
+    try:
+        kind, payload = json.loads(line.split("__ERRAND_EVENT__", 1)[1])
+    except Exception:  # noqa: BLE001
+        return
+    if kind == "viewer":
+        live.publish(payload["run_id"], payload["url"])
+        return
+    for h in {"step": STEP_HOOKS, "policy": P.POLICY_HOOKS}.get(kind, []):
+        try:
+            h(payload)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _stream(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    killer = threading.Timer(timeout, p.kill)
+    killer.start()
+    out = []
+    try:
+        for line in p.stdout:
+            if line.startswith("__ERRAND_EVENT__"):
+                _dispatch(line)
+            else:
+                out.append(line)
+        p.wait()
+    finally:
+        killer.cancel()
+    return subprocess.CompletedProcess(cmd, p.returncode, "".join(out), "")
+
+
 def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
     vm = os.getenv("ERRAND_VM", "errand-vm")
     smol = shutil.which("smolvm") or "/opt/homebrew/bin/smolvm"
@@ -146,13 +180,13 @@ def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
         subprocess.run([smol, "machine", "start", "--name", vm], capture_output=True, text=True, timeout=120)
     args = json.dumps({"task": task, "patient": patient, "language": language, "playbook": playbook,
                        "preferences": prefs, "run_id": run_id})
-    cmd = [smol, "machine", "exec", "--name", vm]
+    cmd = [smol, "machine", "exec", "--name", vm, "--stream"]
     for k in ("NOTTE_API_KEY", "NOTTE_API_URL", "NOTTE_REQUEST_ORIGIN"):
         if os.getenv(k):
             cmd += ["--secret-env", f"{k}={k}"]
     cmd += ["--", "sh", "-c", "cd /app && python -m errand.worker \"$0\"", args]
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=P.RUN_TIMEOUT_S + 120)
+    p = _stream(cmd, P.RUN_TIMEOUT_S + 120)
     if "__ERRAND_RESULT__" not in p.stdout:
         return {"run_id": run_id, "status": "failed", "error": "sandbox produced no result: " + (p.stderr or p.stdout)[-400:],
                 "steps": [], "metrics": {"sandbox": {"runtime": "smolvm", "vm": vm, "exit": p.returncode}}}
@@ -168,17 +202,14 @@ PLAN_OPEN_TYPES = ("store_hours", "package_tracking", "generic")
 
 
 def _plan_policy(task_type: str, plan: dict | None, run_id: str) -> tuple[P.Policy, dict]:
-    """Per-task allowlist from the plan, enforced by the existing Policy.check() (domain rule reads pol.domains).
-    Scripted/known tasks keep policy.py's own domains; plan domains only apply to open task types."""
-    pol = P.Policy(task_type, run_id)
-    if task_type in P.ALLOWED_TASKS:
-        return pol, pol.check_task()
-    from .planner import _domains_for
-    doms, _ = _domains_for(task_type, (plan or {}).get("collected") or {}, (plan or {}).get("allowed_domains"))
-    pol.domains = doms
-    ok = task_type in PLAN_OPEN_TYPES and bool(doms)
-    return pol, pol.decide("task_allowlist", ok, (f"plan allowlist for {task_type}: {doms}" if ok else
-                                                  f"task type {task_type!r} has no allowlisted domains"))
+    """Per-task allowlist from the plan. The plan's domains go through Policy's own vetting (Policy(domains=...)):
+    too-broad suffixes and payment hosts are dropped, and quest/dmv/passport keep policy.py's fixed domains."""
+    doms = []
+    if task_type not in P.ALLOWED_TASKS:
+        from .planner import _domains_for
+        doms, _ = _domains_for(task_type, (plan or {}).get("collected") or {}, (plan or {}).get("allowed_domains"))
+    pol = P.Policy(task_type, run_id, domains=doms)
+    return pol, pol.check_task()
 
 
 def _patient_from_plan(patient: dict, plan: dict | None) -> dict:
@@ -199,6 +230,7 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
                preferences: dict | None = None, stub: bool | None = None, run_id: str | None = None,
                sandbox: str | None = None, plan: dict | None = None) -> dict:
     run_id = run_id or uuid.uuid4().hex
+    live.watch(run_id)
     if stub is None:
         stub = os.getenv("ERRAND_STUB") == "1"
     sandbox = sandbox if sandbox is not None else os.getenv("ERRAND_SANDBOX", "")

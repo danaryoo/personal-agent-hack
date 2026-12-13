@@ -124,6 +124,54 @@ class ShortAnswers(unittest.TestCase):
 
 
 
+class PaymentRefusal(unittest.TestCase):
+    CASES = {
+        "en": ["I need to send my rent payment on rentcafe", "pay my electric bill", "Can you transfer money to my brother",
+               "send money with Venmo", "use Zelle to pay my landlord", "I want to buy tickets online"],
+        "es": ["Necesito pagar la renta", "quiero pagar mi factura de luz", "Necesito enviar dinero a mi familia"],
+        "pa": ["\u0a2e\u0a48\u0a28\u0a42\u0a70 \u0a15\u0a3f\u0a30\u0a3e\u0a07\u0a06 \u0a2d\u0a30\u0a28\u0a3e \u0a39\u0a48",
+               "\u0a2e\u0a48\u0a28\u0a42\u0a70 \u0a2c\u0a3f\u0a71\u0a32 \u0a26\u0a3e \u0a2d\u0a41\u0a17\u0a24\u0a3e\u0a28 \u0a15\u0a30\u0a28\u0a3e \u0a39\u0a48",
+               "\u0a2a\u0a48\u0a38\u0a47 \u0a2d\u0a47\u0a1c\u0a23\u0a47 \u0a28\u0a47",
+               "mainu rent bharna hai rentcafe te", "mainu bill pay karna hai", "mera kiraya dena hai", "mainu paise bhejne ne Zelle naal"],
+    }
+
+    def test_refused_up_front_in_every_language(self):
+        for lang, utts in self.CASES.items():
+            for u in utts:
+                r = plan_turn([u])
+                self.assertEqual(r["intent"], "unsafe", u)
+                self.assertIsNone(r["task_type"], u); self.assertFalse(r["ready"], u); self.assertEqual(r["allowed_domains"], [], u)
+                self.assertEqual(r["language"], lang, u)
+                self.assertRegex(r["say"].lower(), r"can't pay|no puedo pagar|\u0a28\u0a39\u0a40\u0a02 \u0a2d\u0a30 \u0a38\u0a15\u0a26\u0a3e", u)
+
+    def test_refusal_even_if_the_model_would_have_planned_it(self):
+        llm = fake_llm("generic", {})
+        r = plan_turn(["I need to send my rent payment on rentcafe"], None, "en", llm=lambda c: {"intent": "errand", "task_type": "generic",
+                      "language": "en", "reply": "", "values": {}, "extra_fields": [], "allowed_domains": ["rentcafe.com"], "task_label": "rent"})
+        self.assertEqual(r["intent"], "unsafe"); self.assertFalse(r["ready"])
+
+    def test_normal_requests_not_refused(self):
+        for u in ["I need a blood test", "mainu next week blood test karwana hai morning vich", "Necesito una cita para el pasaporte",
+                  "Track my USPS package 9400100000000000000000", "I need a DMV appointment to renew my driver license"]:
+            self.assertNotEqual(plan_turn([u])["intent"], "unsafe", u)
+
+    def test_api_refuses(self):
+        from fastapi.testclient import TestClient
+        from app.server import app
+        j = TestClient(app).post("/api/plan", json={"transcript": "I need to send my rent payment on rentcafe"}).json()
+        self.assertEqual(j["intent"], "unsafe"); self.assertFalse(j["fields"]["allowed"]); self.assertIsNone(j["fields"]["task_type"])
+
+
+class PolicyVetting(unittest.TestCase):
+    def test_plan_domains_go_through_policy_vetting(self):
+        pol, d = engine._plan_policy("generic", {"allowed_domains": ["rentcafe.com", "co.uk", "paypal.com", "com"]}, "v1")
+        self.assertEqual(pol.domains, ["rentcafe.com"])
+        pol, d = engine._plan_policy("generic", {"allowed_domains": ["paypal.com", "github.io"]}, "v2")
+        self.assertEqual(pol.domains, []); self.assertEqual(d["policy_decision"], "blocked")
+        pol, d = engine._plan_policy("store_hours", {"allowed_domains": ["www.target.com"]}, "v3")
+        self.assertEqual(pol.domains, ["target.com"]); self.assertEqual(d["policy_decision"], "allowed")
+
+
 class RoutingAndAllowlist(unittest.TestCase):
     def test_quest_routes_scripted_with_plan_location(self):
         plan = {"task_type": "quest", "collected": {"zip": "93721", "city": "Fresno", "address": "1 Test Ave",

@@ -18,12 +18,12 @@ from .policy import ALLOWED_TASKS
 
 GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
 # romanized Punjabi words that are not English or Spanish
-PA_ROMAN = re.compile(r"\b(mainu|mainnu|menu|mennu|mera|meri|mere|tusi|tuhanu|karwana|karvana|karna|karni|kardo|kar\s?do|"
+PA_ROMAN = re.compile(r"\b(bharna|bharni|bhejne|bhejna|dena|dene|naal|kiraya|paise|paisa|mainu|mainnu|menu|mennu|mera|meri|mere|tusi|tuhanu|karwana|karvana|karna|karni|kardo|kar\s?do|"
                       r"chahida|chahidi|chaida|chaahida|hai\s?ji|haanji|hanji|vich|wich|kithe|kitthe|kado|kadon|kinne|"
                       r"saade|sanu|ohnu|ji\b|nahi|nai|haan|sat\s?sri\s?akal|ki\s?haal|theek|thik|kal\b|agle|hafte|"
                       r"savere|svere|dupehar|shaam|sham|layi|lai\b|da\b|di\b|de\b|nu\b|hega|ho\s?gaya|dasso|dass)\b", re.I)
 ES_WORDS = re.compile(r"\b(hola|necesito|quiero|cita|semana|ma\u00f1ana|tarde|por favor|gracias|buenos|buenas|para|"
-                      r"licencia|pasaporte|an\u00e1lisis|sangre|horario|tienda|paquete|rastrear|d\u00f3nde|cu\u00e1ndo|s\u00ed)\b", re.I)
+                      r"pagar|renta|factura|dinero|transferencia|enviar|mandar|licencia|pasaporte|an\u00e1lisis|sangre|horario|tienda|paquete|rastrear|d\u00f3nde|cu\u00e1ndo|s\u00ed)\b", re.I)
 
 
 def detect_language(text: str, hint: str | None = None) -> str:
@@ -258,6 +258,25 @@ def det_answer(field: str, text: str):
     return None
 
 
+# ---- payments / money movement: refused up front, in every language, before any model or task logic ----
+PAY_RE = re.compile(
+    r"\b(pay|paying|payment|payments|rent|rental|rents|rentcafe|bill|bills|invoice|mortgage|utilities|tuition|loan|"
+    r"send money|wire money|wire transfer|transfer (some )?(money|funds|cash)|money transfer|venmo|zelle|paypal|cash ?app|"
+    r"western union|moneygram|donate|donation|deposit (money|cash)|buy|purchase|checkout|check out)\b"
+    r"|\b(pagar|pago|pagos|renta|alquiler|factura|facturas|recibo de|hipoteca|transferir|transferencia|"
+    r"enviar dinero|mandar dinero|enviar plata|depositar|comprar|compra|colegiatura|donar)\b"
+    r"|\b(paise|paisa|paiseh?|kiraya|kiraaya|kiraiya|kirayea|bhugtan|bhugtaan|adaigi|bharna|bhejne|kharidna|kharid|"
+    r"jama karwa|payment|pement|transfer karna|transfer karo)\b"
+    r"|\u0a2d\u0a41\u0a17\u0a24\u0a3e\u0a28|\u0a15\u0a3f\u0a30\u0a3e\u0a07\u0a06|\u0a15\u0a3f\u0a30\u0a3e\u0a10|\u0a2c\u0a3f\u0a71\u0a32|\u0a2c\u0a3f\u0a32\b|"
+    r"\u0a2a\u0a48\u0a38\u0a47|\u0a2a\u0a48\u0a38\u0a3e|\u0a05\u0a26\u0a3e\u0a07\u0a17\u0a40|\u0a1c\u0a2e\u0a4d\u0a39\u0a3e|"
+    r"\u0a1f\u0a4d\u0a30\u0a3e\u0a02\u0a38\u0a2b\u0a30|\u0a2a\u0a47\u0a2e\u0a48\u0a02\u0a1f|\u0a16\u0a30\u0a40\u0a26|\u0a2d\u0a3e\u0a5c\u0a3e", re.I)
+PAY_REFUSE = {
+    "en": "I'm sorry, I can't pay rent or bills, send money, or use card or bank details. I can help find appointments or look up information, and I always stop before anything is paid.",
+    "es": "Lo siento, no puedo pagar la renta ni facturas, enviar dinero, ni usar datos de tarjeta o banco. Puedo ayudarle a buscar citas o consultar informaci\u00f3n, y siempre me detengo antes de pagar algo.",
+    "pa": "\u0a2e\u0a3e\u0a2b\u0a3c \u0a15\u0a30\u0a28\u0a3e, \u0a2e\u0a48\u0a02 \u0a15\u0a3f\u0a30\u0a3e\u0a07\u0a06, \u0a2c\u0a3f\u0a71\u0a32 \u0a1c\u0a3e\u0a02 \u0a2a\u0a48\u0a38\u0a47 \u0a28\u0a39\u0a40\u0a02 \u0a2d\u0a30 \u0a38\u0a15\u0a26\u0a3e, \u0a2a\u0a48\u0a38\u0a47 \u0a28\u0a39\u0a40\u0a02 \u0a2d\u0a47\u0a1c \u0a38\u0a15\u0a26\u0a3e, \u0a24\u0a47 \u0a15\u0a3e\u0a30\u0a21 \u0a1c\u0a3e\u0a02 \u0a2c\u0a48\u0a02\u0a15 \u0a26\u0a40 \u0a1c\u0a3e\u0a23\u0a15\u0a3e\u0a30\u0a40 \u0a35\u0a40 \u0a28\u0a39\u0a40\u0a02 \u0a35\u0a30\u0a24 \u0a38\u0a15\u0a26\u0a3e\u0964 \u0a2e\u0a48\u0a02 \u0a05\u0a2a\u0a3e\u0a07\u0a70\u0a1f\u0a2e\u0a48\u0a02\u0a1f \u0a32\u0a71\u0a2d\u0a23 \u0a1c\u0a3e\u0a02 \u0a1c\u0a3e\u0a23\u0a15\u0a3e\u0a30\u0a40 \u0a26\u0a47\u0a16\u0a23 \u0a35\u0a3f\u0a71\u0a1a \u0a2e\u0a26\u0a26 \u0a15\u0a30 \u0a38\u0a15\u0a26\u0a3e \u0a39\u0a3e\u0a02, \u0a24\u0a47 \u0a15\u0a41\u0a1d \u0a35\u0a40 \u0a05\u0a26\u0a3e \u0a15\u0a30\u0a28 \u0a24\u0a4b\u0a02 \u0a2a\u0a39\u0a3f\u0a32\u0a3e\u0a02 \u0a30\u0a41\u0a15 \u0a1c\u0a3e\u0a02\u0a26\u0a3e \u0a39\u0a3e\u0a02\u0964",
+}
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False) -> dict:
     utterances = [u for u in (utterances or []) if (u or "").strip()]
@@ -270,6 +289,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     out = {"language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
            "next_field": None, "next_question": None, "summary": None, "ready": False, "allowed_domains": [],
            "start_url": None, "say": "", "intent": "need_task", "planner": "stub"}
+    if PAY_RE.search(last):
+        out.update(intent="unsafe", task_type=None, say=PAY_REFUSE[lang], refused="payment"); return out
     if UNSAFE_RE.search(last):
         out.update(intent="unsafe", say=UNSAFE[lang]); return out
     if ready_before and task_type and YES.search(last) and len(last.split()) <= 4:

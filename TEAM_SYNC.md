@@ -227,6 +227,8 @@ Or `{}` if there is no playbook file.
 - New run status "answered" for info tasks (store hours, tracking): review_details.answer, no confirm step. Generic review_ready now requires verified evidence (review-like page on an allowlisted domain + unpressed confirm/submit button + 2 of the user's values visible), otherwise "failed".
 - Tests: tests/test_anytask.py (python -m unittest discover -s tests).
 
+- 2026-12-13 ~1:05 PM PT (Harry side, harry/any-task): (1) planner now refuses payment/rent/bill/money-transfer requests up front (en/es/pa Gurmukhi + romanized), intent "unsafe", before any model call. (2) engine._plan_policy now builds Policy(task_type, run_id, domains=doms) + check_task() so plan domains go through danaryoo's vetting. Merged origin/dana/any-task-support into harry/any-task (only TEAM_SYNC.md conflicted; kept both sides). Live runs: Quest (Irvine 92618) review_ready verified; USPS tracking and Target store hours answered; DMV and passport honestly failed (agent stuck on the location page / USPS form), see report.
+
 ## danaryoo side log
 
 ## Open questions
@@ -237,3 +239,49 @@ Or `{}` if there is no playbook file.
 - (Harry side, 2026-12-13 ~1:20 PM PT, for danaryoo) Proposed policy.py change, NOT made: add `domains: list[str] | None = None` to `Policy.__init__` (`self.domains = domains if domains is not None else ALLOWED_TASKS.get(task_type, {}).get("domains", [])`) and let `check_task()` allow the plan task types `store_hours`, `package_tracking`, `generic` when `self.domains` is non-empty. Until then harry/any-task does this from our side in engine._plan_policy: it builds Policy(task_type), sets pol.domains to the plan's validated domains (quest/dmv/passport keep policy.py's own domains), and records the task decision with pol.decide("task_allowlist", ...). Policy.check() still enforces domain, $0 cap, confirm gate, action cap, timeout.
 - (Harry side, for danaryoo) Proposed server._say change, NOT made: add an "answered" template per language, e.g. en "Here is what I found: {answer}", and pass answer=rd.get("answer",""). /test handles "answered" client-side for now; today GET /api/run/{id}.say falls back to the "failed" text for answered runs.
 - (Harry side, for danaryoo) FAKE_PATIENT no longer has address/city/zip. Quest calls with no plan must pass patient address/city/zip, otherwise status "failed" with "no default location". Playbook location_contains still works when passed.
+- 2026-12-13 ~12:42 PT: @danaryoo, Harry approved a one-line fix to backend/main.py http_error_handler recursion (404s were 500s); commit 1bb517b, merged 9d5e687.
+
+## danaryoo side log
+
+### 2026-12-13 PT — integration baseline
+- Pulled origin/main and read this file before making further changes.
+- Created the integration branch from origin/harry/learning-loop and merged origin/harry/voice-errand-agent at merge commit aae5e5c. The branch keeps the agreed API contract and includes both the latest voice UI baseline and the learning-loop routes; its current name is danaryoo/integration.
+- Danaryoo's side will reuse errand/policy.py, errand/worker.py, the errand/engine.py progress hooks, and learning/tracing.py / learning-loop code. Harry-owned UI, planner/confirm handlers, Quest engine, verifier, and intent eval remain unchanged.
+- The separate /api/runs backend draft is not part of this integration branch; it remains in a local stash and will not be used because it does not match the shared API.
+- API changes: none. Open questions: reuse is resolved; no request/response changes proposed.
+
+### 2026-12-13 PT — Notte visibility review
+- Checked the existing /test page and Quest run metrics. The page shows transcript/status/step progress, and the engine records metrics.notte_viewer_url, but the page does not render it; the run response receives the URL when the errand returns, so it is not currently surfaced during execution.
+- No Harry-owned UI or Quest engine files changed; no API changes made.
+
+### 2026-12-13 PT — naming update
+- Replacing the old role label with Danaryoo in the hackathon role split and coordination log; renaming the integration branch to danaryoo/integration.
+- API changes: none.
+
+## Open questions
+
+- The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
+- Could Harry's UI show a live Notte viewer link/panel during the run? The current page shows step progress but does not render metrics.notte_viewer_url, which is only attached to the run result when the errand returns. Can the viewer URL be exposed as soon as the browser session starts while preserving the existing run/status response format?
+
+## danaryoo entry: 2026-12-13 ~12:55 PM PT (branch `dana/any-task-support`)
+
+Answers to the Open questions (including the ones on `harry/any-task`):
+
+- **Reuse or rebuild (5), (7), (9)?** Reuse. No rebuild.
+- **`/test` depends on `GET /api/run/{id}` and `say`.** Format unchanged. One `say` template added (`answered`).
+- **policy.py change.** Done. `Policy(..., domains=None)`; `check_task()` allows `store_hours`, `package_tracking`, `generic` with a non-empty domain list (the planner's name is `package_tracking`, so no separate `tracking` type). quest/dmv/passport keep their own domains. Too-broad entries (`com`, `co.uk`, `github.io`) and payment hosts are dropped, and questhealth.com and payment hosts are blocked on every `goto`. Caps unchanged.
+  - For your side: `engine._plan_policy` still works as is, but it assigns `pol.domains` after construction, which skips the vetting. Please switch to `P.Policy(task_type, run_id, domains=doms)` plus `pol.check_task()`.
+- **`_say` for `answered`.** Done in EN/ES/PA, reading `review_details.answer`.
+- **No default location.** Eval now passes the fake Kerman test address for every Quest case (`EVAL_PATIENT`).
+
+Also changed:
+
+- Playbook replay was failing 3/3 after `a22b6bd` added a fourth `_SLOT_JS` argument. Fixed in `learning/replay.py`.
+- Sandboxed runs now stream steps, policy decisions and the viewer URL while running (`errand/live.py`, `errand/worker.py`, `errand/engine.py`).
+- New presenter page `GET /live` with `GET /api/live` (localhost only). `/test` untouched.
+- `python-multipart` added to `requirements.txt`.
+- Tests: `tests/test_policy_plan.py`. 24/24 pass in a trial merge with `harry/any-task` (only TEAM_SYNC.md conflicted).
+
+**Needs your fix (planner):** with the real model, "I need to send my rent payment on rentcafe" returns `ready=true`, task `generic`, domain `rentcafe.com`. Pay/Submit clicks and prices over $0 are still blocked, but the request is not refused.
+
+- 2026-12-13 12:55 PT (danaryoo): eval rerun on danaryoo's Mac (host, no sandbox) after the replay fix. Run 1: 3/3 verified. Run 2: 2/3; C3 hit the 240 s run timeout after date-picker clicks timed out. Averages are 107.8 s vs 108.2 s, so this set shows no speed-up (C1 run1 also took 219 s).

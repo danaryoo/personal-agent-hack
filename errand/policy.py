@@ -15,6 +15,26 @@ ALLOWED_TASKS: dict[str, dict] = {
     "passport": {"domains": ["travel.state.gov", "usps.com"], "flow": "generic",
                  "label": "Passport acceptance appointment"},
 }
+# task types whose websites come from the user's plan; allowed only with a non-empty, vetted domain list
+OPEN_TASKS = ("store_hours", "package_tracking", "generic")
+# never allowed, whatever a plan says
+DENIED_HOSTS = re.compile(r"questhealth|paypal|stripe|venmo|cash\.app|zelle|checkout|coinbase|wise\.com|westernunion|moneygram", re.I)
+HOSTNAME = re.compile(r"^(?=.{4,80}$)([a-z0-9-]+\.)+[a-z]{2,}$")
+# suffixes that would allow every site under them
+SHARED_SUFFIXES = {"co.uk", "org.uk", "com.au", "co.in", "co.jp", "com.mx", "com.br", "github.io", "herokuapp.com",
+                   "appspot.com", "web.app", "vercel.app", "netlify.app"}
+
+
+def clean_domains(domains) -> list[str]:
+    """Keep only specific hostnames that are not on the deny list."""
+    out = []
+    for d in domains or []:
+        h = str(d).strip().lower().rstrip(".").removeprefix("www.")
+        if HOSTNAME.match(h) and h not in SHARED_SUFFIXES and not DENIED_HOSTS.search(h):
+            out.append(h)
+    return out
+
+
 ALLOWED_ACTIONS = {"goto", "click", "fill", "press_key", "scroll_down", "scroll_up", "evaluate_js",
                    "select_dropdown_option", "check", "agent_run"}
 # words on an element that commit something irreversible; only allowed after the user's "yes" gate
@@ -48,10 +68,15 @@ def classify_task(task: str) -> str | None:
 
 class Policy:
     def __init__(self, task_type: str, run_id: str, max_actions: int = MAX_ACTIONS, timeout_s: int = RUN_TIMEOUT_S,
-                 spend_cap: float = SPEND_CAP_USD, llm_budget: int = LLM_CALL_BUDGET):
+                 spend_cap: float = SPEND_CAP_USD, llm_budget: int = LLM_CALL_BUDGET,
+                 domains: list[str] | None = None):
         self.task_type, self.run_id = task_type, run_id
         self.max_actions, self.timeout_s, self.spend_cap, self.llm_budget = max_actions, timeout_s, spend_cap, llm_budget
-        self.domains = ALLOWED_TASKS.get(task_type, {}).get("domains", [])
+        # quest/dmv/passport keep their fixed domains; a plan can only supply domains for open task types
+        if task_type in ALLOWED_TASKS:
+            self.domains = list(ALLOWED_TASKS[task_type]["domains"])
+        else:
+            self.domains = clean_domains(domains) if task_type in OPEN_TASKS else []
         self.t0 = time.time()
         self.actions = 0
         self.llm_calls = 0
@@ -59,7 +84,7 @@ class Policy:
         self.decisions: list[dict] = []
 
     def limits(self) -> dict:
-        return {"task_allowlist": sorted(ALLOWED_TASKS), "domains": self.domains, "max_actions": self.max_actions,
+        return {"task_allowlist": sorted([*ALLOWED_TASKS, *OPEN_TASKS]), "domains": self.domains, "max_actions": self.max_actions,
                 "timeout_s": self.timeout_s, "spend_cap_usd": self.spend_cap, "llm_call_budget": self.llm_budget}
 
     def _emit(self, d: dict) -> dict:
@@ -76,7 +101,7 @@ class Policy:
         return self._emit({"policy_decision": "allowed" if ok else "blocked", "rule": rule, "detail": detail, **extra})
 
     def check_task(self) -> dict:
-        if self.task_type not in ALLOWED_TASKS:
+        if self.task_type not in ALLOWED_TASKS and not (self.task_type in OPEN_TASKS and self.domains):
             return self.decide("task_allowlist", False, f"task type {self.task_type!r} not allowlisted")
         return self.decide("task_allowlist", True, self.task_type)
 
@@ -92,7 +117,7 @@ class Policy:
                 raise PolicyViolation(self.decide("run_timeout", False, f"> {self.timeout_s}s"))
         if action == "goto" and url:
             host = (urlparse(url).hostname or "").lower()
-            if not any(host == d or host.endswith("." + d) for d in self.domains):
+            if DENIED_HOSTS.search(host) or not any(host == d or host.endswith("." + d) for d in self.domains):
                 return self.decide("domain_allowlist", False, f"{host} not in {self.domains}", target=url)
         text = f"{target} {element_text}"
         if action in ("click", "check", "select_dropdown_option"):

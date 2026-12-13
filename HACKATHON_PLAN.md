@@ -88,7 +88,7 @@ For a small custom eval, use a fixed set of Punjabi utterances and score: transc
 ## Suggested two-person split
 
 - **Person A:** microphone UI, audio upload, transcript display, Punjabi confirmation card, and run status.
-- **Person B:** backend coordinator, Smol Machines worker, Notte browser session, TraceRoot spans, and policy cap.
+- **Danaryoo:** backend coordinator, Smol Machines worker, Notte browser session, TraceRoot spans, and policy cap.
 - Agree on the structured task schema and API boundary immediately; reserve time to run the full demo and open its saved traces before submission.
 
 ## References
