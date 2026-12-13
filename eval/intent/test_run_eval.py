@@ -469,6 +469,8 @@ def test_cli_runs_the_keyword_planner_three_times_and_saves_one_result_file(tmp_
     assert "ਸਤ ਸ੍ਰੀ ਅਕਾਲ" in saved[0].read_text(encoding="utf-8")        # Gurmukhi stays readable in the file
     for label in ("Blank slate", "One question at a time", "Routing", "Refusals", "Small talk", "Flaky cases: none"):
         assert label in out
+    assert ev.main(["--markdown", str(saved[0])]) == 0
+    assert "| Category | keyword run 1 | keyword run 2 | keyword run 3 |" in capsys.readouterr().out
 
 
 def test_cli_refuses_to_measure_the_model_without_a_key(tmp_path, capsys, monkeypatch):
@@ -503,16 +505,26 @@ def test_cli_model_mode_goes_through_the_servers_own_extractor(tmp_path, monkeyp
     assert result["runs"][0]["summary"]["failure_reasons"].get("error.llm_fallback") is None
 
 
-def test_markdown_report_lists_rates_per_run_and_every_failing_case(tmp_path):
-    assert ev.main(["--runs", "2", "--out-dir", str(tmp_path)]) == 0
-    result = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+def test_markdown_report_lists_rates_per_run_the_flaky_case_and_what_failed():
+    def one_run(answers):
+        answers = iter(answers)
+        row = ev.run_case(TWO_TURN_CASE, lambda payload: next(answers), route_fn=lambda *a: QUEST_ROUTE)
+        return {"run": 1, "summary": ev.summarize([row]), "cases": [row]}
+
+    runs = [one_run([resp(), resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])]),
+            one_run([resp(), resp(collected={"zip": "93721"}, next_field="zip")])]
+    result = {"meta": {"planner": "keyword", "model": None, "started_at": "2026-12-13T21:00:00Z", "git_commit": "abc1234"},
+              "aggregate": ev.aggregate(runs), "runs": runs}
     text = ev.render_markdown([result])
     assert "| Category | keyword run 1 | keyword run 2 |" in text
-    failing = result["aggregate"]["failed_every_run"]
-    assert failing, "the keyword fallback is expected to fail some cases (see REPORT.md)"
-    for case_id in failing:
-        assert f"### {case_id}" in text
-    assert "Expected" in text and "Actual" in text
+    assert "| One question at a time | 1/1 (100%) | 0/1 (0%) |" in text
+    assert "Flaky cases: t-01 passed 1 of 2 runs (pass / one_question.wrong_field)." in text
+    assert "### t-01 (keyword): failed 1 of 2 runs" in text
+    assert "- Turn 1 input: `I need a blood test` (ok)" in text
+    assert "- Turn 2 input: `93721`" in text
+    assert "Expected: task_type quest; one question, about city" in text
+    assert "Actual (run 2): intent collecting; task_type quest; language en; asks zip" in text
+    assert "`one_question.wrong_field`" in text
 
 
 def test_runner_works_as_a_script_started_from_another_directory(tmp_path):
