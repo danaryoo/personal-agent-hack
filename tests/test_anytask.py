@@ -70,14 +70,13 @@ class SlotFilling(unittest.TestCase):
         said = {"zip": "93721", "city": "Fresno", "address": "1 Test Ave", "first_name": "Test", "last_name": "Person",
                 "dob": "02/03/1991", "sex": "female", "phone": "5555550188", "email": "t@example.com",
                 "date_window": "next week", "time_of_day": "afternoon", "insurance": "bring card to appointment"}
-        collected, utter, asked = {}, ["I need a blood test"], []
+        utter, asked = ["I need a blood test"], []
+        r = plan_turn(utter, {}, "en", llm=fake_llm("quest", {}), task_type="quest")
         for f in SCHEMAS["quest"]:
-            r = plan_turn(utter, collected, "en", llm=fake_llm("quest", {}), task_type="quest")
             asked.append(r["next_field"])
             self.assertEqual(r["next_field"], f)
             utter.append(said[f])
-            r = plan_turn(utter, collected, "en", llm=fake_llm("quest", {f: said[f]}), task_type="quest")
-            collected = r["collected"]
+            r = plan_turn(utter, r["collected"], "en", llm=fake_llm("quest", {f: said[f]}), task_type="quest")
         self.assertEqual(asked, SCHEMAS["quest"])
         self.assertTrue(r["ready"])
         self.assertIn("questdiagnostics.com", r["summary"])
@@ -103,6 +102,26 @@ class SlotFilling(unittest.TestCase):
         r = plan_turn(["track my usps package 9400100000000000000000"])
         self.assertTrue(r["ready"]); self.assertEqual(r["allowed_domains"], ["usps.com"])
         self.assertTrue(r["start_url"].startswith("https://tools.usps.com/"))
+
+
+
+
+class ShortAnswers(unittest.TestCase):
+    def test_bare_answer_fills_asked_field_even_if_llm_returns_nothing(self):
+        nothing = fake_llm("quest", {})
+        coll = {"zip": "92618"}
+        r = plan_turn(["I need a blood test", "92618", "Irvine"], coll, "en", llm=nothing, task_type="quest")
+        self.assertEqual(r["collected"].get("city"), "Irvine"); self.assertEqual(r["next_field"], "address")
+        r = plan_turn(["x", "y", "Test"], {"zip": "92618", "city": "Irvine", "address": "1 Test St"}, "en", llm=nothing, task_type="quest")
+        self.assertEqual(r["collected"].get("first_name"), "Test"); self.assertEqual(r["next_field"], "last_name")
+
+    def test_det_answer_never_invents(self):
+        from errand.planner import det_answer
+        self.assertIsNone(det_answer("phone", "my number is private"))
+        self.assertIsNone(det_answer("dob", "I was born long ago"))
+        self.assertEqual(det_answer("phone", "555 555 0123"), "5555550123")
+        self.assertEqual(det_answer("insurance", "no tengo seguro"), "no insurance")
+
 
 
 class RoutingAndAllowlist(unittest.TestCase):
@@ -152,6 +171,8 @@ class Evidence(unittest.TestCase):
         self.assertTrue(verify_answer("Open 8 am to 10 pm", "Store hours: 8 am - 10 pm")["verified"])
         self.assertFalse(verify_answer("NOT_FOUND", "anything")["verified"])
         self.assertFalse(verify_answer("Open 24 hours everyday", "Closed for renovation")["verified"])
+        self.assertTrue(verify_answer("Open daily 7:00 AM to 11:59 PM", "Hours: Mon-Sun 7 am - 11:59 pm")["verified"])
+        self.assertFalse(verify_answer("Open daily 7:00 AM to 11:59 PM", "Target Irvine Spectrum store details, open now")["verified"])
 
 
 class PlanApi(unittest.TestCase):

@@ -117,7 +117,8 @@ PLAN_SYS = (
     "(e.g. target.com), at most 2; else [].\n"
     "6) reply: for smalltalk answer naturally and briefly in the user's language and offer help; for unclear ask ONE short "
     "question in the user's language about what they need; for unsafe refuse kindly; otherwise ''.\n"
-    "7) task_label: a short label of the task in the user's language.")
+    "7) If last_question_was_about_field is set, the LAST utterance is the user's answer to that question: put it in that field (a city name answers city, a street answers address, a name answers first_name/last_name) even if it is one word. "
+    "8) task_label: a short label of the task in the user's language.")
 
 
 def _llm_extract(ctx: dict) -> dict:
@@ -126,7 +127,8 @@ def _llm_extract(ctx: dict) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import datetime, httpx
     user = json.dumps({"utterances": ctx["utterances"], "already_collected": ctx["collected"],
-                       "task_chosen_earlier": ctx["task_type"]}, ensure_ascii=False)
+                       "task_chosen_earlier": ctx["task_type"],
+                       "last_question_was_about_field": ctx.get("asked_field")}, ensure_ascii=False)
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,

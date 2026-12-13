@@ -212,6 +212,52 @@ def _domains_for(tt: str, vals: dict, llm_domains: list | None) -> tuple[list, s
     return doms, ("https://www." + doms[0] + "/") if doms else None
 
 
+def _asked(task_type, vals):
+    """The field the agent asked about last (first missing one for the task chosen earlier)."""
+    for f in SCHEMAS.get(task_type or "", []):
+        if not str(vals.get(f) or "").strip():
+            return f
+    return None
+
+
+def det_answer(field: str, text: str):
+    """Deterministic read of a short answer to the field we just asked about. Only literal content of the reply."""
+    t = (text or "").strip()
+    n = len(t.split())
+    low = t.lower()
+    if not t:
+        return None
+    if field == "zip":
+        m = re.search(r"\b(\d{5})\b", t)
+        return m.group(1) if m else (t if n <= 4 and not re.search(r"\d", t) else None)
+    if field in ("city", "first_name", "last_name"):
+        return t.strip(" .,") if n <= (4 if field == "city" else 3) and not re.search(r"\d|@", t) else None
+    if field == "address":
+        return t if re.search(r"\d", t) and n <= 9 else None
+    if field == "dob":
+        m = re.search(r"\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b", t)
+        return m.group(1).replace("-", "/") if m and not re.match(r"\d{4}-", m.group(1)) else (m.group(1) if m else None)
+    if field == "phone":
+        d = re.sub(r"\D", "", t)
+        return d if len(d) >= 10 else None
+    if field == "email":
+        m = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", t)
+        return m.group(0) if m else None
+    if field == "sex":
+        if re.search(r"\b(female|woman|mujer|femenino|ਔਰਤ)\b", low): return "female"
+        if re.search(r"\b(male|man|hombre|masculino|ਮਰਦ)\b", low): return "male"
+        return None
+    if field in ("date_window", "time_of_day"):
+        return stub_extract(t)["values"].get(field)
+    if field == "insurance":
+        if re.search(r"no insurance|uninsured|sin seguro|no tengo seguro|\bno\b.*(insurance|seguro)", low): return "no insurance"
+        if re.search(r"insurance|seguro|card|tarjeta|bring|llev", low): return "bring card to appointment"
+        return None
+    if field in ("service", "place"):
+        return t if n <= 10 else None
+    return None
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False) -> dict:
     utterances = [u for u in (utterances or []) if (u or "").strip()]
@@ -231,7 +277,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     ex = None
     if llm is not None:
         try:
-            ex = llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang})
+            ex = llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
+                      "asked_field": _asked(task_type, vals)})
             out["planner"] = "llm"
         except Exception as e:  # noqa: BLE001
             out["planner_error"] = str(e)[:160]
@@ -265,6 +312,13 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         vals[k] = norm_date_window(val) if k == "date_window" else str(val).strip()
         if vals[k] is None:
             vals.pop(k)
+    asked = _asked(task_type, collected or {}) if task_type else None
+    if asked and asked not in vals and tt == task_type and len(utterances) > 1:
+        det = det_answer(asked, last)
+        if det:
+            vals[asked] = norm_date_window(det) if asked == "date_window" else det
+            if vals[asked] is None:
+                vals.pop(asked)
     if tt == "quest" and vals.get("zip") and not re.fullmatch(r"\d{5}", str(vals["zip"])):
         vals.setdefault("city", vals.pop("zip"))      # Quest needs a 5-digit ZIP; a city name goes to city
     if tt == "quest" and "zip" not in vals:

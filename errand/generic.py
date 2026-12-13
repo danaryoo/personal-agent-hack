@@ -20,7 +20,7 @@ from .policy import Policy, PolicyViolation, COMMIT_WORDS
 START_URLS = {"dmv": "https://www.dmv.ca.gov/portal/appointments/",
               "passport": "https://tools.usps.com/rcas.htm"}
 INFO_TYPES = ("store_hours", "package_tracking")
-GENERIC_MAX_STEPS = int(os.getenv("ERRAND_GENERIC_MAX_STEPS", "15"))
+GENERIC_MAX_STEPS = int(os.getenv("ERRAND_GENERIC_MAX_STEPS", "22"))
 MAX_REPAIRS_PER_TARGET = 2
 MAX_FAILED_ACTIONS = 5
 RUNS_DIR = os.getenv("ERRAND_RUNS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "runs"))
@@ -34,7 +34,7 @@ REPAIR = ("The previous action FAILED: {what} ({msg}). Try a different way for t
 REVIEW_RE = re.compile(r"review|summary|confirm your|verify (your|the)|appointment details|resumen|revis", re.I)
 PAGE_JS = """(() => { const m = document.querySelector('main') || document.body;
   const b = [...document.querySelectorAll('button,[role=button],input[type=submit],a.btn')].map(e => (e.innerText || e.value || '').trim()).filter(Boolean).slice(0, 40);
-  return JSON.stringify({url: location.href, title: document.title, text: m.innerText.slice(0, 4000), buttons: b}); })()"""
+  return JSON.stringify({url: location.href, title: document.title, text: m.innerText.slice(0, 12000), buttons: b}); })()"""
 
 
 def _dump(a) -> dict:
@@ -42,6 +42,26 @@ def _dump(a) -> dict:
         return a.model_dump() if hasattr(a, "model_dump") else dict(a)
     except Exception:  # noqa: BLE001
         return {"repr": str(a)}
+
+
+def _visible(s: str) -> str:
+    """Drop html tags/attributes (e.g. type="submit") so the commit gate only sees words a person would read."""
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]*(>|$)", " ", s or "")).strip()
+
+
+def _element_text(session, ad: dict) -> str:
+    """Visible label of the element the agent proposes to act on (the proposal itself only carries an id like 'B2')."""
+    t = _visible(" ".join(str(ad.get(k) or "") for k in ("text_label", "accessible_name", "text", "label", "aria_label")))
+    if t.strip() or not ad.get("id"):
+        return t
+    try:
+        obs = session.observe()
+        for a in obs.space.interaction_actions:
+            if getattr(a, "id", None) == ad.get("id"):
+                return _visible(" ".join(str(getattr(a, k, "") or "") for k in ("text_label", "accessible_name", "description")))
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
 
 
 def field_lines(collected: dict, prefs: dict) -> str:
@@ -72,15 +92,27 @@ def verify_review(page: dict, domains: list, collected: dict, blocked_commit) ->
             "commit_buttons": commit_btn[:3], "values_visible": hits}}
 
 
+def _norm(s: str) -> str:
+    return re.sub(r"[\s.]|:00", "", (s or "").lower())
+
+
 def verify_answer(answer: str, page_text: str) -> dict:
+    """The answer must be backed by the page: any times/numbers in it must appear in the page text (normalized,
+    '7:00 AM' == '7 am'); word overlap alone is not enough."""
     a = (answer or "").strip()
     if not a or "NOT_FOUND" in a.upper():
         return {"verified": False, "mismatches": ["no answer found on the page"]}
-    toks = re.findall(r"\d{1,2}(?::\d{2})?\s?[ap]\.?m\.?|\d{3,}|[A-Za-z]{5,}", a, re.I)
-    low = (page_text or "").lower()
-    seen = [t for t in toks if t.lower() in low]
-    ok = bool(toks) and len(seen) >= max(1, len(toks) // 3)
-    return {"verified": ok, "mismatches": [] if ok else ["answer words not found in page text"], "evidence": {"matched": seen[:8]}}
+    low = _norm(page_text)
+    nums = re.findall(r"\d{1,2}(?::\d{2})?\s?[ap]\.?m\.?|\d{3,}", a, re.I)
+    words = re.findall(r"[A-Za-z]{5,}", a)
+    nseen = [n for n in nums if _norm(n) in low]
+    wseen = [w for w in words if w.lower() in page_text.lower()]
+    if nums:
+        ok = len(nseen) >= max(1, (len(nums) + 1) // 2)
+    else:
+        ok = bool(words) and len(wseen) >= max(1, len(words) // 3)
+    return {"verified": ok, "mismatches": [] if ok else ["answer numbers/words not found in page text"],
+            "evidence": {"numbers_matched": nseen[:6], "numbers_in_answer": nums[:6], "words_matched": wseen[:6]}}
 
 
 def _page(session) -> dict:
@@ -160,10 +192,25 @@ def run_generic(task, patient, language, prefs, pol: Policy, log: StepLog, plan:
                 ad = _dump(action)
                 atype = str(ad.get("type") or getattr(prop, "operation", "") or "")
                 target = str(getattr(prop, "target", "") or "")
-                label = " ".join(str(ad.get(k) or "") for k in ("text", "label", "description", "aria_label", "value"))
+                label = " ".join(str(ad.get(k) or "") for k in ("text", "label", "aria_label", "value"))
+                if atype in ("click", "check", "select_dropdown_option", "fill") and ad.get("id"):
+                    el = _element_text(session, ad)
+                    label = (label + " " + el).strip()
+                    if not el.strip() and atype in ("click", "check"):
+                        log.add("agent_proposed", f"{atype}: {target}"[:160], False, ms,
+                                "BLOCKED: could not read the element's label, so the commit gate cannot be checked")
+                        outcome = "unverifiable_element"
+                        break
                 sig = (atype, target, label)
                 repeats = repeats + 1 if sig == last_sig else 0
                 last_sig = sig
+                if repeats == 1:
+                    log.add("agent_retry_hint", f"{atype}: {target}"[:160], False, ms,
+                            "same action proposed twice: not executed again, asking for a different element")
+                    hint = ("Your last action had no visible effect and is not allowed again. Choose a DIFFERENT element, "
+                            "e.g. a 'Select' / 'Select Location' / date / time option or a Next/Continue button that moves "
+                            "the task forward.")
+                    continue
                 if repeats >= 2:
                     log.add("agent_stuck", f"{atype}: {target} {label}".strip()[:160], False, ms, "same action proposed 3 times")
                     outcome = "stuck_repeating_action"
@@ -183,7 +230,7 @@ def run_generic(task, patient, language, prefs, pol: Policy, log: StepLog, plan:
                 ok = bool(getattr(ex, "success", True))
                 msg = str(getattr(ex, "message", "") or "")[:120]
                 log.add("agent:" + atype, f"{target} {label}".strip()[:160], ok, ms + int((time.time() - t2) * 1000),
-                        f"confidence={getattr(prop, 'confidence', None)}" + ("" if ok else " | " + msg), d)
+                        f"confidence={getattr(prop, 'confidence', None)} act=" + json.dumps({k: v for k, v in ad.items() if k in ("id", "selector", "value", "text", "option_value") and v}, default=str)[:140] + ("" if ok else " | " + msg), d)
                 if ok:
                     hint = ""
                 else:
