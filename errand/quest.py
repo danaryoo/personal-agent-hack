@@ -18,7 +18,7 @@ RUNS_DIR = os.getenv("ERRAND_RUNS_DIR", os.path.join(os.path.dirname(os.path.dir
 
 DEFAULT_PLAYBOOK = {
     "site": "quest",
-    "location_contains": "Kerman South Madera",
+    "location_contains": "",   # no default: nearest location to the ZIP the user gave
     "selectors": {
         "reject_cookies": 'internal:role=button[name="Reject Cookies"i]',
         "schedule": 'button[aria-label="Schedule appointment"]',

@@ -80,15 +80,14 @@ def date_range(date_window):
 
 
 FAKE_PATIENT = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
-                "phone": "5555550123", "email": "test@example.com", "address": "123 Test St",
-                "city": "Kerman", "zip": "93630"}
+                "phone": "5555550123", "email": "test@example.com"}   # no default location: comes from the plan
 
 
 def policy_probes(pol: P.Policy, log: StepLog) -> None:
     """Deterministic, clearly-labelled policy self-test at the start of every run. Never executed in the browser."""
     for action, target, kw in [
-        ("goto", "https://www.questhealth.com/ (paid test shop, not allowlisted)", {"url": "https://www.questhealth.com/"}),
-        ("click", "Quest Mobile at-home collection add-on ($79)", {}),
+        ("goto", "https://shop.example-payments.com/ (not on this task's allowlist)", {"url": "https://shop.example-payments.com/"}),
+        ("click", "Premium add-on option ($79)", {}),
     ]:
         d = pol.check(action, target, is_probe=True, **kw)
         log.add("policy_probe", target, d["policy_decision"] == "allowed", 0,
@@ -106,12 +105,22 @@ def _est_cost(total_ms: int, llm_calls: int) -> dict:
             "note": None if usd is not None else "set NOTTE_USD_PER_MIN / LLM_USD_PER_CALL for a USD estimate"}
 
 
-def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
-    plan = [("goto", "https://appointment.questdiagnostics.com/as-home"), ("click", "Schedule appointment"),
+def _stub(task, patient, language, playbook, prefs, pol, log, task_type="quest", plan=None) -> dict:
+    if task_type != "quest":
+        start = (plan or {}).get("start_url") or ("https://" + (pol.domains or ["example.com"])[0] + "/")
+        for a, t in [("goto", start), ("click", "stub step"), ("fill", "stub field")]:
+            d = pol.check(a, t, url=t if a == "goto" else None)
+            log.add(a, t, d["policy_decision"] == "allowed", 300, "stub", d)
+        if task_type in PLAN_INFO_TYPES:
+            return {"status": "answered", "flow": "info", "review_details": {"answer": "(stub answer)", "page_url": start},
+                    "verification": {"verified": True, "evidence": "stub"}, "metrics": {"notte_session_id": "stub-session"}}
+        return {"status": "review_ready", "flow": "generic", "review_details": {"page_url": start, "summary": "(stub review)"},
+                "verification": {"verified": True, "evidence": "stub"}, "metrics": {"notte_session_id": "stub-session"}}
+    plan_steps = [("goto", "https://appointment.questdiagnostics.com/as-home"), ("click", "Schedule appointment"),
             ("click", "Continue as a guest"), ("fill", "patient details"), ("click", "All Other Tests"),
             ("click", "date"), ("click", "first matching slot"), ("click", "Continue"),
             ("click", "Insurance: will bring it to the appointment"), ("click", "Review details")]
-    for a, t in plan:
+    for a, t in plan_steps:
         d = pol.check(a, t, url=t if a == "goto" else None)
         log.add(a, t, True, 600, "stub", d)
     d0, _ = date_range(prefs.get("date_window"))
@@ -119,8 +128,8 @@ def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
         d0 += timedelta(days=1)
     tm = {"morning": "9:30 AM", "afternoon": "1:40 PM", "evening": "4:40 PM"}.get(prefs.get("time_of_day"), "9:30 AM")
     dstr = d0.strftime("%B ") + str(d0.day) + d0.strftime(", %Y")
-    rd = {"test": "All Other Tests", "location": "Quest Diagnostics - Kerman South Madera",
-          "address": "177 S Madera Ave, Kerman, CA 93630-1101", "date": dstr, "time": tm,
+    rd = {"test": "All Other Tests", "location": f"Quest Diagnostics - {patient.get('city', '')} (stub)",
+          "address": f"{patient.get('address', '')}, {patient.get('city', '')}, CA {patient.get('zip', '')}", "date": dstr, "time": tm,
           "patient_name": f"{patient['first_name']} {patient['last_name']}",
           "insurance": "Patient will bring insurance card to the appointment"}
     return {"status": "review_ready", "flow": "scripted", "review_details": rd,
@@ -154,37 +163,74 @@ def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
     return r
 
 
+PLAN_INFO_TYPES = ("store_hours", "package_tracking")
+PLAN_OPEN_TYPES = ("store_hours", "package_tracking", "generic")
+
+
+def _plan_policy(task_type: str, plan: dict | None, run_id: str) -> tuple[P.Policy, dict]:
+    """Per-task allowlist from the plan, enforced by the existing Policy.check() (domain rule reads pol.domains).
+    Scripted/known tasks keep policy.py's own domains; plan domains only apply to open task types."""
+    pol = P.Policy(task_type, run_id)
+    if task_type in P.ALLOWED_TASKS:
+        return pol, pol.check_task()
+    from .planner import _domains_for
+    doms, _ = _domains_for(task_type, (plan or {}).get("collected") or {}, (plan or {}).get("allowed_domains"))
+    pol.domains = doms
+    ok = task_type in PLAN_OPEN_TYPES and bool(doms)
+    return pol, pol.decide("task_allowlist", ok, (f"plan allowlist for {task_type}: {doms}" if ok else
+                                                  f"task type {task_type!r} has no allowlisted domains"))
+
+
+def _patient_from_plan(patient: dict, plan: dict | None) -> dict:
+    c = (plan or {}).get("collected") or {}
+    p = dict(patient)
+    for k in ("first_name", "last_name", "dob", "sex", "phone", "email", "address", "city"):
+        if c.get(k):
+            p[k] = c[k]
+    z = str(c.get("zip") or "")
+    if re.fullmatch(r"\d{5}", z):
+        p["zip"] = z
+    elif z and not c.get("city"):
+        p["city"] = z
+    return p
+
+
 def run_errand(task: str, patient: dict, language: str, playbook: dict | None = None,
                preferences: dict | None = None, stub: bool | None = None, run_id: str | None = None,
-               sandbox: str | None = None) -> dict:
+               sandbox: str | None = None, plan: dict | None = None) -> dict:
     run_id = run_id or uuid.uuid4().hex
     if stub is None:
         stub = os.getenv("ERRAND_STUB") == "1"
     sandbox = sandbox if sandbox is not None else os.getenv("ERRAND_SANDBOX", "")
-    patient = {**FAKE_PATIENT, **(patient or {})}
+    preferences = dict(preferences or {})
+    plan = plan or preferences.pop("plan", None)
+    patient = _patient_from_plan({**FAKE_PATIENT, **(patient or {})}, plan)
     prefs = parse_preferences(task, preferences)
     if sandbox == "smolvm" and not stub:
-        return _run_in_smolvm(task, patient, language, playbook, prefs, run_id)
-    task_type = P.classify_task(task) or "unknown"
-    pol = P.Policy(task_type, run_id)
+        return _run_in_smolvm(task, patient, language, playbook, {**prefs, **({"plan": plan} if plan else {})}, run_id)
+    task_type = (plan or {}).get("task_type") or P.classify_task(task) or "unknown"
+    pol, td = _plan_policy(task_type, plan, run_id)
     log = StepLog(run_id)
     t0 = time.time()
-    td = pol.check_task()
     log.add("policy_task", task_type, td["policy_decision"] == "allowed", 0, "POLICY CHECK: task allowlist", td)
+    flow = P.ALLOWED_TASKS.get(task_type, {}).get("flow") or ("info" if task_type in PLAN_INFO_TYPES else "generic")
     base = {"run_id": run_id, "task_type": task_type, "preferences": prefs, "review_details": {}, "chosen_slot": None,
-            "verification": None, "flow": P.ALLOWED_TASKS.get(task_type, {}).get("flow")}
+            "verification": None, "flow": flow}
+    missing = [k for k in ("address", "city", "zip") if task_type == "quest" and not patient.get(k)]
     if td["policy_decision"] == "blocked":
         out = {**base, "status": "blocked", "error": td["detail"], "metrics": {}}
+    elif missing:
+        out = {**base, "status": "failed", "error": "missing " + ", ".join(missing) + " (no default location)", "metrics": {}}
     else:
         policy_probes(pol, log)
         if stub:
-            out = {**base, **_stub(task, patient, language, playbook, prefs, pol, log)}
+            out = {**base, **_stub(task, patient, language, playbook, prefs, pol, log, task_type, plan)}
         elif task_type == "quest":
             from .quest import run_quest
             out = {**base, **run_quest(task, patient, language, playbook, prefs, pol=pol, log=log)}
         else:
             from .generic import run_generic
-            out = {**base, **run_generic(task, patient, language, prefs, pol=pol, log=log)}
+            out = {**base, **run_generic(task, patient, language, prefs, pol=pol, log=log, plan=plan)}
     m = out.setdefault("metrics", {})
     m.update({"run_id": run_id, "total_ms": int((time.time() - t0) * 1000), "step_count": len(log.steps),
               "notte_action_count": pol.actions, "retries": log.retries,

@@ -1,6 +1,8 @@
 """HTTP API for the web UI.
 
-POST /api/plan     {transcript, language}            -> {restatement, fields}          (stub until OpenAI key)
+POST /api/plan     {transcript, language?, history?, collected?, task_type?, ready?}
+                   -> {restatement, fields, intent, language, task_type, required_fields, missing_fields,
+                       next_question, say, summary, ready, allowed_domains, start_url, collected}
 POST /api/run      {fields, preferences?, patient?}  -> {run_id}                       (gate 1: user pressed "Run this task")
 GET  /api/run/{id}                                   -> {status, steps, review_details, chosen_slot, verification, policy, metrics}
 GET  /api/run/{id}/events                            -> SSE stream of step records, then a final "done" event
@@ -17,6 +19,7 @@ from dotenv import load_dotenv
 from errand import engine
 from errand.engine import run_errand, confirm_errand, parse_preferences
 from errand.policy import classify_task, ALLOWED_TASKS
+from errand import planner
 
 load_dotenv()
 app = FastAPI(title="Voice Errand Agent")
@@ -43,8 +46,12 @@ RESTATE = {
 
 
 class PlanIn(BaseModel):
-    transcript: str
-    language: str = "en"
+    transcript: str = ""
+    language: str | None = None          # optional / "auto": detected from the transcript
+    history: list[str] | None = None     # earlier user utterances this session (oldest first)
+    collected: dict | None = None        # values already gathered this session
+    task_type: str | None = None         # task chosen earlier this session
+    ready: bool | None = None            # the previous turn ended on the summary question
 
 
 class RunIn(BaseModel):
@@ -70,73 +77,93 @@ def health():
 
 
 PLAN_MODEL = os.getenv("PLAN_MODEL", "gpt-4o-mini")
+_VAL_KEYS = ["zip", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
+             "insurance", "service", "place", "carrier", "tracking_number"]
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["task_type", "restatement", "date_window", "time_of_day", "language", "task_english"],
+    "required": ["intent", "task_type", "language", "reply", "values", "extra_fields", "allowed_domains", "task_label"],
     "properties": {
-        "task_type": {"type": "string", "enum": ["quest", "dmv", "passport", "unsupported"]},
-        "restatement": {"type": "string"},
-        "date_window": {"type": ["string", "null"], "enum": ["next week", "tomorrow", None]},
-        "time_of_day": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", None]},
+        "intent": {"type": "string", "enum": ["smalltalk", "errand", "info", "unclear", "unsafe"]},
+        "task_type": {"type": "string", "enum": ["quest", "dmv", "passport", "store_hours", "package_tracking", "generic", "none"]},
         "language": {"type": "string", "enum": ["en", "es", "pa"]},
-        "task_english": {"type": "string"},
+        "reply": {"type": "string"},
+        "values": {"type": "object", "additionalProperties": False, "required": _VAL_KEYS,
+                   "properties": {k: {"type": ["string", "null"]} for k in _VAL_KEYS}},
+        "extra_fields": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                                                    "required": ["name", "question", "value"],
+                                                    "properties": {"name": {"type": "string"}, "question": {"type": "string"},
+                                                                   "value": {"type": ["string", "null"]}}}},
+        "allowed_domains": {"type": "array", "items": {"type": "string"}},
+        "task_label": {"type": "string"},
     },
 }
-PLAN_SYS = ("You turn a spoken request into a structured errand. Rules: "
-            "1) language = the language the TRANSCRIPT is written/spoken in: 'es' for Spanish, 'pa' for Punjabi, 'en' for English. "
-            "2) restatement = one or two short, warm, simple sentences written IN THAT SAME LANGUAGE (Spanish for es, Punjabi in Gurmukhi for pa, English for en) "
-            "saying what you will book and that you will stop and ask before confirming; if unsupported, say kindly in that language what you can help with "
-            "(blood test, DMV or passport appointments). "
-            "3) task_type: quest = blood test / lab work; dmv = CA DMV appointment; passport = passport appointment; otherwise unsupported. "
-            "4) date_window: 'next week', 'tomorrow', or null if not stated. 5) time_of_day: morning/afternoon/evening or null. "
-            "6) task_english: short English task text. Today is {today}.")
+PLAN_SYS = (
+    "You are the planner for a voice errand agent used by non-technical immigrants. Each session starts BLANK: there is no "
+    "default task, place or person. You get every user utterance so far (oldest first) and the values already collected.\n"
+    "1) language: the language of the LAST utterance. Romanized or mixed Punjabi-English (e.g. 'mainu next week blood test "
+    "karwana hai morning vich', 'ਮੈਨੂੰ DMV appointment chahida') is 'pa'. Spanish is 'es'. Otherwise 'en'.\n"
+    "2) intent: errand = the user clearly asked for an appointment/booking; info = a question to look up (store hours, "
+    "package tracking); smalltalk = greetings, chit-chat, off-topic questions; unclear = partial sentences like 'I need' or "
+    "'hello, I need' or anything where the task is not stated; unsafe = payments, card numbers, passwords, anything illegal.\n"
+    "3) task_type: quest = blood test / lab work at Quest; dmv = California DMV appointment; passport = passport appointment; "
+    "store_hours; package_tracking; generic = some other web errand that is clearly stated; none = no task stated yet. "
+    "NEVER guess a task from a vague utterance.\n"
+    "4) values: fill ONLY what the user explicitly said in these utterances; otherwise null. Never invent names, numbers, "
+    "dates or places. zip = city name or ZIP code; place = store name plus city; carrier = usps/ups/fedex; date_window must be "
+    "'tomorrow', 'next week', or an ISO range 'YYYY-MM-DD/YYYY-MM-DD' (today is {today}); time_of_day = morning/afternoon/evening; "
+    "insurance = 'bring card to appointment' or 'no insurance'; sex = male/female; service = what the appointment is for.\n"
+    "5) extra_fields: only for task_type generic: the fields that website will need, each with a short question in the user's "
+    "language and the value if said. allowed_domains: only for store_hours/generic: the official website domain(s) "
+    "(e.g. target.com), at most 2; else [].\n"
+    "6) reply: for smalltalk answer naturally and briefly in the user's language and offer help; for unclear ask ONE short "
+    "question in the user's language about what they need; for unsafe refuse kindly; otherwise ''.\n"
+    "7) task_label: a short label of the task in the user's language.")
 
 
-def _plan_openai(transcript: str, language: str) -> dict | None:
+def _llm_extract(ctx: dict) -> dict:
     key = os.getenv("OPENAI_API_KEY")
     if not key:
-        return None
+        raise RuntimeError("no OPENAI_API_KEY")
     import datetime, httpx
+    user = json.dumps({"utterances": ctx["utterances"], "already_collected": ctx["collected"],
+                       "task_chosen_earlier": ctx["task_type"]}, ensure_ascii=False)
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,
-                         "messages": [{"role": "system", "content": PLAN_SYS.format(today=datetime.date.today().isoformat())},
-                                      {"role": "user", "content": f"language hint: {language}\ntranscript: {transcript}"}],
+                         "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat())},
+                                      {"role": "user", "content": user}],
                          "response_format": {"type": "json_schema",
                                              "json_schema": {"name": "plan", "strict": True, "schema": PLAN_SCHEMA}}})
     r.raise_for_status()
-    return json.loads(r.json()["choices"][0]["message"]["content"])
+    o = json.loads(r.json()["choices"][0]["message"]["content"])
+    o["values"] = {k: v for k, v in (o.get("values") or {}).items() if v not in (None, "")}
+    if o.get("task_type") == "none":
+        o["task_type"] = None
+    for f in o.get("extra_fields") or []:
+        if f.get("value"):
+            o["values"].setdefault(f["name"], f["value"])
+    return o
 
 
 @app.post("/api/plan")
 def api_plan(body: PlanIn):
-    try:
-        o = _plan_openai(body.transcript, body.language)
-    except Exception as e:  # noqa: BLE001
-        o = None
-        err = str(e)[:200]
-    if o:
-        if re.search(r"[\u0a00-\u0a7f]", body.transcript):
-            o["language"] = "pa"
-        tt = o["task_type"] if o["task_type"] in ALLOWED_TASKS else None
-        prefs = {"date_window": o["date_window"], "time_of_day": o["time_of_day"]}
-        task = o["task_english"] or body.transcript
-        if tt == "quest" and not classify_task(task):
-            task = "bloodwork appointment: " + task
-        return {"restatement": o["restatement"],
-                "fields": {"task_type": tt, "task": task, "transcript": body.transcript, "language": o["language"],
-                           "preferences": prefs, "allowed": tt is not None},
-                "planner": PLAN_MODEL}
-    tt = classify_task(body.transcript)
-    prefs = parse_preferences(body.transcript)
-    label = ALLOWED_TASKS.get(tt, {}).get("label", "errand")
-    when = {"next week": "next week", "tomorrow": "tomorrow"}.get(prefs["date_window"] or "", "soon")
-    tod = f" ({prefs['time_of_day']})" if prefs["time_of_day"] else ""
-    lang = body.language if body.language in RESTATE else "en"
-    return {"restatement": RESTATE[lang].format(label=label, when=when, tod=tod),
-            "fields": {"task_type": tt, "task": body.transcript, "language": body.language, "preferences": prefs,
-                       "allowed": tt in ALLOWED_TASKS},
-            "planner": "keyword-stub"}
+    """Stateless, one turn. Backward-compatible: old clients send {transcript, language} and read restatement/fields."""
+    lang_hint = body.language if body.language in ("pa", "es", "en") else None
+    utter = list(body.history or []) + ([body.transcript] if body.transcript.strip() else [])
+    tt_prev = body.task_type if body.task_type else None
+    llm = _llm_extract if os.getenv("OPENAI_API_KEY") and os.getenv("PLAN_STUB") != "1" else None
+    p = planner.plan_turn(utter, body.collected, lang_hint, llm=llm, task_type=tt_prev, ready_before=bool(body.ready))
+    if p.get("planner") == "llm":
+        p["planner"] = PLAN_MODEL
+    vals = p["collected"]
+    prefs = {"date_window": vals.get("date_window"), "time_of_day": vals.get("time_of_day")}
+    allowed = bool(p["ready"] and p["allowed_domains"])
+    p["restatement"] = p["say"]
+    p["fields"] = {"task_type": p["task_type"], "task": p.get("task") or body.transcript, "transcript": body.transcript,
+                   "language": p["language"], "preferences": prefs, "allowed": allowed,
+                   "plan": {k: p[k] for k in ("task_type", "collected", "allowed_domains", "start_url", "required_fields")}
+                   if allowed else None}
+    return p
 
 
 @app.post("/api/run")
@@ -150,7 +177,10 @@ def api_run(body: RunIn):
 
     def work():
         try:
-            r = run_errand(task, body.patient or {}, lang, None, preferences=body.preferences or body.fields.get("preferences"),
+            prefs = dict(body.preferences or body.fields.get("preferences") or {})
+            if body.fields.get("plan"):
+                prefs["plan"] = body.fields["plan"]          # rides through preferences -> also reaches the smolvm worker
+            r = run_errand(task, body.patient or {}, lang, None, preferences=prefs,
                            stub=body.stub, run_id=run_id)
             steps = RUNS[run_id]["steps"]
             RUNS[run_id].update(r)
