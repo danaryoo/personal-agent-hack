@@ -48,7 +48,7 @@
    "meets_request": false,
    "est_usd_session": 0.00051,
    "notte_session_id": "b4bb86f8-22ed-4c0a-9514-5b4f720509ee",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/b4bb86f8-22ed-4c0a-9514-5b4f720509ee/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e8c100726bad2d2cb4afa6007ed487e7",
    "error": "cold agent ended=cap; reached_review=False; check={\"meets_request\": false}"
   },
@@ -74,7 +74,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.00013,
    "notte_session_id": "7a061d91-421c-473c-969c-11d6006ce43e",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/7a061d91-421c-473c-969c-11d6006ce43e/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=1a0513ed8c7f3ca5760b4843df497d3a",
    "error": null
   },
@@ -100,7 +100,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.00011,
    "notte_session_id": "39b6f19f-7572-40c9-8765-b907abdaf348",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/39b6f19f-7572-40c9-8765-b907abdaf348/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e26857d173268c60b9902413160cb309",
    "error": null
   },
@@ -126,7 +126,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.00013,
    "notte_session_id": "f9b6be7a-de2d-4059-b8b4-c69acfdaa9fa",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/f9b6be7a-de2d-4059-b8b4-c69acfdaa9fa/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=bde8a5883988675d28aa0bc1f8a5db23",
    "error": null
   },
@@ -152,7 +152,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.0001,
    "notte_session_id": "860ffb30-0627-4884-8918-15e1deef75f5",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/860ffb30-0627-4884-8918-15e1deef75f5/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=a0342170d9ce9556e88ebf29800352f4",
    "error": null
   },
@@ -178,7 +178,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.00013,
    "notte_session_id": "ddf04ab8-3d84-43a2-8191-254968749b41",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/ddf04ab8-3d84-43a2-8191-254968749b41/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=4327d247f0554d773d6e48df3f6812eb",
    "error": null
   },
@@ -204,7 +204,7 @@
    "policy_blocked": 2,
    "est_usd_session": 0.00011,
    "notte_session_id": "14413772-5ca1-428a-ae45-0cc348eb9318",
-   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/14413772-5ca1-428a-ae45-0cc348eb9318/replay.mp4?<presigned query removed>",
+   "notte_replay_url": "<removed>",
    "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=2ea2d89a0ba309d12e86b879e94dccb8",
    "error": null
   }
