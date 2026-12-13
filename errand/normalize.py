@@ -47,8 +47,19 @@ def sex(value) -> str | None:
     return None
 
 
+# digits spoken as Korean words come through as words ("3이 3" is 3 2 3)
+_KO_DIGITS = str.maketrans({"영": "0", "공": "0", "일": "1", "이": "2", "삼": "3", "사": "4", "오": "5", "육": "6", "륙": "6",
+                            "칠": "7", "팔": "8", "구": "9"})
+
+
+def latin(value) -> bool:
+    """True when every letter is Latin (accents included). The booking form rejects other scripts."""
+    return all("LATIN" in unicodedata.name(c, "") for c in str(value or "") if c.isalpha())
+
+
 def phone(value) -> str | None:
-    digits = re.sub(r"\D", "", str(value or ""))
+    said = re.sub(r"(입니다|이에요|예요|이요|요)(?=\W*$)", "", str(value or "").strip())
+    digits = re.sub(r"\D", "", said.translate(_KO_DIGITS))
     if len(digits) == 11 and digits.startswith("1"):
         digits = digits[1:]
     return digits if len(digits) == 10 else None

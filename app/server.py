@@ -293,6 +293,27 @@ def _llm_locate(place: str) -> dict:
     return json.loads(r.json()["choices"][0]["message"]["content"])
 
 
+ENGLISH_SYS = ("Rewrite form values in English for a US web form. city and address: the usual English words (translate words like "
+               "avenue or street). first_name and last_name: spell the sound of the name in English letters, never translate its meaning. "
+               "Keep every number exactly. Add nothing.")
+
+
+def _llm_english(values: dict) -> dict:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("no OPENAI_API_KEY")
+    import httpx
+    names = sorted(values)
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
+                   json={"model": LOCATE_MODEL, "temperature": 0,
+                         "messages": [{"role": "system", "content": ENGLISH_SYS}, {"role": "user", "content": json.dumps(values, ensure_ascii=False)}],
+                         "response_format": {"type": "json_schema", "json_schema": {"name": "en", "strict": True, "schema": {
+                             "type": "object", "additionalProperties": False, "required": names,
+                             "properties": {k: {"type": "string"} for k in names}}}}})
+    r.raise_for_status()
+    return json.loads(r.json()["choices"][0]["message"]["content"])
+
+
 TRANSLATE_SYS = ("You write the exact words a friendly voice agent says next to the user. You get the agent's intent as an English draft. "
                  "Say it naturally in the target language, the way a warm person would talk; rephrase freely, keep it short and spoken. "
                  "Ask only for what the draft asks for; add nothing new. Never drop a detail: when the draft lists values (place, ZIP, city, date, time, name, phone, email, address, insurance, website), every one of them must appear in your wording. If the user's own sample mixes languages or is romanized, mirror that "
@@ -370,7 +391,8 @@ def api_plan(body: PlanIn, request: Request, response: Response):
                           ready_before=bool(body.ready or (mem.get("ready") and not body.collected and not body.history)), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
                           demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
-                          script_hint=body.script, lock_lang=bool(body.lock and lang_hint))
+                          script_hint=body.script, lock_lang=bool(body.lock and lang_hint),
+                          english=_llm_english if live else None)
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
     if body.lock and lang_hint:       # locked: every reply in the locked script (redo once via translate, else a fixed line)
@@ -537,6 +559,7 @@ from fastapi.responses import Response
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
 LANG_NAMES = {"en": "English", "es": "Spanish", "ko": "Korean", "pa": "Punjabi", "hi": "Hindi", "ar": "Arabic", "vi": "Vietnamese",
               "tl": "Tagalog", "zh": "Chinese"}
+STT_UNSUPPORTED = {"pa"}   # not accepted as a language code by the transcription model
 STT_PROMPT = "Write exactly what is said, in the language spoken."   # no language names (they bias) and no vocabulary (it gets echoed on silence)
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
@@ -556,7 +579,8 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     form = {"model": STT_MODEL}
     code = planner.norm_code(language)
     if code:      # a locked session pins the language and says so in the prompt
-        form["language"] = code
+        if code not in STT_UNSUPPORTED:
+            form["language"] = code
         form["prompt"] = langlock.stt_prompt(code)
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
@@ -611,7 +635,9 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     rule, tr_cfg = REALTIME_LANG_RULE, {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT}
     if code:
         rule = langlock.realtime_rule(code)
-        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
+        tr_cfg = {"model": "gpt-4o-mini-transcribe", "prompt": langlock.stt_prompt(code)}
+        if code not in STT_UNSUPPORTED:
+            tr_cfg["language"] = code
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,

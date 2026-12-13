@@ -420,7 +420,7 @@ async function startCall(){
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = W("connected"); $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."} : {model:"gpt-4o-mini-transcribe", prompt:"Write exactly what is said, in the language spoken."}}}}}); window.__events.push({connected: true}); };
+      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", ...(LOCK === "pa" ? {} : {language: LOCK}), prompt:"The speaker is talking in " + LNAME[LOCK] + ", possibly with a few English words. Write it in " + LNAME[LOCK] + (LOCK === "pa" ? " using Gurmukhi." : ".")} : {model:"gpt-4o-mini-transcribe", prompt:"Write exactly what is said, in the language spoken."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});

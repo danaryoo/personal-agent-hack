@@ -15,7 +15,7 @@ import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
 
-from .normalize import dob
+from .normalize import dob, latin, phone
 from .policy import ALLOWED_TASKS, clean_domains
 
 GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
@@ -466,7 +466,7 @@ def fake_for_field(name: str, prof: dict) -> str:
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
               asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None,
-              script_hint: str | None = None, lock_lang: bool = False) -> dict:
+              script_hint: str | None = None, lock_lang: bool = False, english=None) -> dict:
     """translate(text_en, lang, sample) -> text in lang (model). Fixed strings are only fallbacks."""
     utterances = [u for u in (utterances or []) if (u or "").strip()]
     last = utterances[-1] if utterances else ""
@@ -698,7 +698,29 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             vals["city"] = ZIP_AREA[z5[:3]][0]; out.setdefault("filled_from_zip", []).append("city")
         if str(vals.get("city") or "").strip() and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
             _table_zip()
+    retype = []                       # values the booking form would reject: fix now, not after the run fails
+    if tt == "quest":
+        # Quest only takes English letters: translate (city, address) or spell out (names) what was said in another script
+        other = {f: vals[f] for f in ("city", "address", "first_name", "last_name") if vals.get(f) and not latin(vals[f])}
+        if other and english is not None:
+            try:
+                done = english(other) or {}
+            except Exception as e:  # noqa: BLE001
+                done, out["english_error"] = {}, type(e).__name__
+            for f, said in other.items():
+                new = str(done.get(f) or "").strip().rstrip(" .,")
+                if new and latin(new) and re.sub(r"\D", "", new) == re.sub(r"\D", "", str(said)):    # numbers unchanged
+                    vals[f] = new; out.setdefault("translated", []).append(f)
+        for f in ("city", "address", "first_name", "last_name", "email"):
+            if vals.get(f) and not latin(vals[f]):   # an email is never guessed: the user types it
+                vals.pop(f); retype.append(f)
+        if vals.get("phone"):
+            if phone(vals["phone"]):
+                vals["phone"] = phone(vals["phone"])
+            else:
+                vals.pop("phone"); retype.append("phone")
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
+    missing.sort(key=lambda f: f not in retype)
     if demo and tt in ("quest", "dmv", "passport") and (str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip()):
         missing = [f for f in missing if f not in ("zip", "city")]      # location already given: never ask for it again
     gave_up = [f for f in missing if ask_n.get(f, 0) >= 2]
@@ -742,7 +764,11 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if missing:
         f = missing[0]
         ask_n[f] = ask_n.get(f, 0) + 1
-        if qs.get(f):
+        if f in retype:
+            nice = f.replace("_", " ")
+            qtext = loc({"en": "Please type your phone number below, using digits." if f == "phone" else
+                               f"Please type your {nice} below in English letters."})
+        elif qs.get(f):
             qtext = qs[f]                                   # the model already wrote it in the user's language
         elif tt == "quest" and f == "zip":
             qtext = loc(Q_ZIP5)
