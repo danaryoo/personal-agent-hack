@@ -300,6 +300,9 @@ def install_server(app, ns: dict) -> None:
 
     ns["run_errand"], ns["confirm_errand"] = run_errand, confirm_errand
 
+    from learning import dashboard
+    dashboard.install(app, ns["RUNS"])
+
     @app.get("/api/eval")
     def api_eval():
         """Run 1 vs Run 2 results for the UI (eval/results.json, built by python -m learning.eval)."""

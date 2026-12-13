@@ -119,10 +119,10 @@ def run_quest_playbook(task, patient, language, pb: dict, prefs: dict, pol: Poli
                             time.sleep(1.5)
                             act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]')
                         time.sleep(float(op.get("wait_after_s", 1.5)))
-                    s = js(f"find open slot {day.isoformat()}", _SLOT_JS % (json.dumps(pb.get("location_contains", DEFAULT_PLAYBOOK["location_contains"])), hmin, hmax))
+                    s = js(f"find open slot {day.isoformat()}", _SLOT_JS % (json.dumps(pb.get("location_contains", DEFAULT_PLAYBOOK["location_contains"])), hmin, hmax, "[]"))
                     if not s:   # slots may still be rendering: one short re-check before moving on
                         time.sleep(1.0)
-                        s = js(f"find open slot {day.isoformat()} (re-check)", _SLOT_JS % (json.dumps(pb.get("location_contains", DEFAULT_PLAYBOOK["location_contains"])), hmin, hmax))
+                        s = js(f"find open slot {day.isoformat()} (re-check)", _SLOT_JS % (json.dumps(pb.get("location_contains", DEFAULT_PLAYBOOK["location_contains"])), hmin, hmax, "[]"))
                     if s and not s.startswith("WRONG_LOCATION"):
                         slot, chosen_day = s, day
                         break

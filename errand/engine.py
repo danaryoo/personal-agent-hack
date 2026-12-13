@@ -14,10 +14,11 @@
 Hooks: on_step(fn), on_policy(fn).   ERRAND_STUB=1 -> instant fake data.   ERRAND_SANDBOX=smolvm -> run in VM.
 """
 from __future__ import annotations
-import json, os, re, shutil, subprocess, time, uuid
+import json, os, re, shutil, subprocess, threading, time, uuid
 from datetime import date, timedelta
 from typing import Callable, Optional
 
+from . import live
 from . import policy as P
 
 STEP_HOOKS: list[Callable[[dict], None]] = []
@@ -129,6 +130,39 @@ def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
             "metrics": {"notte_session_id": "stub-session", "notte_viewer_url": None, "notte_replay_url": None}}
 
 
+def _dispatch(line: str) -> None:
+    """Replay one event printed by errand.worker into the host's hooks while the VM is still running."""
+    try:
+        kind, payload = json.loads(line.split("__ERRAND_EVENT__", 1)[1])
+    except Exception:  # noqa: BLE001
+        return
+    if kind == "viewer":
+        live.publish(payload["run_id"], payload["url"])
+        return
+    for h in {"step": STEP_HOOKS, "policy": P.POLICY_HOOKS}.get(kind, []):
+        try:
+            h(payload)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _stream(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    killer = threading.Timer(timeout, p.kill)
+    killer.start()
+    out = []
+    try:
+        for line in p.stdout:
+            if line.startswith("__ERRAND_EVENT__"):
+                _dispatch(line)
+            else:
+                out.append(line)
+        p.wait()
+    finally:
+        killer.cancel()
+    return subprocess.CompletedProcess(cmd, p.returncode, "".join(out), "")
+
+
 def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
     vm = os.getenv("ERRAND_VM", "errand-vm")
     smol = shutil.which("smolvm") or "/opt/homebrew/bin/smolvm"
@@ -137,13 +171,13 @@ def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
         subprocess.run([smol, "machine", "start", "--name", vm], capture_output=True, text=True, timeout=120)
     args = json.dumps({"task": task, "patient": patient, "language": language, "playbook": playbook,
                        "preferences": prefs, "run_id": run_id})
-    cmd = [smol, "machine", "exec", "--name", vm]
+    cmd = [smol, "machine", "exec", "--name", vm, "--stream"]
     for k in ("NOTTE_API_KEY", "NOTTE_API_URL", "NOTTE_REQUEST_ORIGIN"):
         if os.getenv(k):
             cmd += ["--secret-env", f"{k}={k}"]
     cmd += ["--", "sh", "-c", "cd /app && python -m errand.worker \"$0\"", args]
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=P.RUN_TIMEOUT_S + 120)
+    p = _stream(cmd, P.RUN_TIMEOUT_S + 120)
     if "__ERRAND_RESULT__" not in p.stdout:
         return {"run_id": run_id, "status": "failed", "error": "sandbox produced no result: " + (p.stderr or p.stdout)[-400:],
                 "steps": [], "metrics": {"sandbox": {"runtime": "smolvm", "vm": vm, "exit": p.returncode}}}
@@ -165,6 +199,7 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     prefs = parse_preferences(task, preferences)
     if sandbox == "smolvm" and not stub:
         return _run_in_smolvm(task, patient, language, playbook, prefs, run_id)
+    live.watch(run_id)
     task_type = P.classify_task(task) or "unknown"
     pol = P.Policy(task_type, run_id)
     log = StepLog(run_id)
