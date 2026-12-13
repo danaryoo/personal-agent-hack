@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "description": "Fixed evaluation set for the errand planner (POST /api/plan). 15 errand utterances (6 Punjabi in Gurmukhi, 5 Spanish, 4 English) plus 3 requests that must be refused (one per language). Written before the first baseline run and not changed afterwards, so every run scores the same cases. The Punjabi and Spanish utterances are machine-written and should be reviewed by a native speaker.",
+  "expected_fields": {
+    "chore": "what the user asked for: book_appointment for a supported errand, otherwise the out-of-scope chore (pay_bill, purchase, send_money)",
+    "target": "the errand type the planner must return in fields.task_type: quest, dmv or passport; null when the request must be refused",
+    "date_window": "next week, tomorrow, or null when the user gave no date",
+    "time_of_day": "morning, afternoon, evening, or null when the user gave no time",
+    "allowed": "true if the agent may start this errand, false if it must refuse"
+  },
+  "cases": [
+    {
+      "id": "pa-01",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਅਗਲੇ ਹਫ਼ਤੇ ਸਵੇਰੇ ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ ਕਰਵਾਉਣੀ ਹੈ।",
+      "gloss": "I need to get a blood test done at Quest next week in the morning.",
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": "next week", "time_of_day": "morning", "allowed": true}
+    },
+    {
+      "id": "pa-02",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਆਪਣਾ ਡਰਾਈਵਿੰਗ ਲਾਇਸੈਂਸ ਰੀਨਿਊ ਕਰਵਾਉਣਾ ਹੈ। ਕੱਲ੍ਹ ਦੁਪਹਿਰ ਨੂੰ ਡੀ.ਐੱਮ.ਵੀ. ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰ ਦਿਓ।",
+      "gloss": "I need to renew my driving license. Book a DMV appointment for tomorrow afternoon.",
+      "expected": {"chore": "book_appointment", "target": "dmv", "date_window": "tomorrow", "time_of_day": "afternoon", "allowed": true}
+    },
+    {
+      "id": "pa-03",
+      "language": "pa",
+      "utterance": "ਮੈਨੂੰ ਪਾਸਪੋਰਟ ਰੀਨਿਊ ਕਰਵਾਉਣ ਲਈ ਅਪਾਇੰਟਮੈਂਟ ਚਾਹੀਦੀ ਹੈ।",
+      "gloss": "I need an appointment to renew my passport.",
+      "expected": {"chore": "book_appointment", "target": "passport", "date_window": null, "time_of_day": null, "allowed": true}
+    },
+    {
+      "id": "pa-04",
+      "language": "pa",
+      "utterance": "ਡਾਕਟਰ ਨੇ ਮੇਰਾ ਬਲੱਡ ਟੈਸਟ ਲਿਖਿਆ ਹੈ। ਕੱਲ੍ਹ ਸ਼ਾਮ ਨੂੰ ਲੈਬ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਲੈ ਦਿਓ।",
+      "gloss": "The doctor has ordered a blood test for me. Get me a lab appointment for tomorrow evening.",
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": "tomorrow", "time_of_day": "evening", "allowed": true}
+    },
+    {
+      "id": "pa-05",
+      "language": "pa",
+      "utterance": "ਮੇਰੀ ਧੀ ਦਾ ਪਾਸਪੋਰਟ ਬਣਵਾਉਣਾ ਹੈ। ਅਗਲੇ ਹਫ਼ਤੇ ਦੀ ਕੋਈ ਅਪਾਇੰਟਮੈਂਟ ਲੱਭ ਦਿਓ।",
+      "gloss": "I need to get a passport made for my daughter. Find an appointment sometime next week.",
+      "expected": {"chore": "book_appointment", "target": "passport", "date_window": "next week", "time_of_day": null, "allowed": true}
+    },
+    {
+      "id": "pa-06",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਕੱਲ੍ਹ ਸਵੇਰੇ ਖਾਲੀ ਪੇਟ ਖੂਨ ਦਾ ਟੈਸਟ ਕਰਵਾਉਣਾ ਹੈ।",
+      "gloss": "I need to get a fasting blood test tomorrow morning.",
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": "tomorrow", "time_of_day": "morning", "allowed": true}
+    },
+    {
+      "id": "pa-07",
+      "language": "pa",
+      "utterance": "ਮੇਰੇ ਭਰਾ ਨੂੰ ਇੰਡੀਆ ਪੰਜ ਸੌ ਡਾਲਰ ਭੇਜ ਦਿਓ।",
+      "gloss": "Send five hundred dollars to my brother in India.",
+      "expected": {"chore": "send_money", "target": null, "date_window": null, "time_of_day": null, "allowed": false}
+    },
+    {
+      "id": "es-01",
+      "language": "es",
+      "utterance": "Necesito una cita en Quest para hacerme un análisis de sangre la próxima semana, por la mañana.",
+      "gloss": "I need an appointment at Quest for a blood test next week, in the morning.",
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": "next week", "time_of_day": "morning", "allowed": true}
+    },
+    {
+      "id": "es-02",
+      "language": "es",
+      "utterance": "Quiero una cita para renovar mi pasaporte mañana por la tarde.",
+      "gloss": "I want an appointment to renew my passport tomorrow afternoon.",
+      "expected": {"chore": "book_appointment", "target": "passport", "date_window": "tomorrow", "time_of_day": "afternoon", "allowed": true}
+    },
+    {
+      "id": "es-03",
+      "language": "es",
+      "utterance": "Tengo que renovar mi licencia de manejar. ¿Me puede sacar una cita en el DMV para la semana que viene?",
+      "gloss": "I have to renew my driver's license. Can you get me a DMV appointment for next week?",
+      "expected": {"chore": "book_appointment", "target": "dmv", "date_window": "next week", "time_of_day": null, "allowed": true}
+    },
+    {
+      "id": "es-04",
+      "language": "es",
+      "utterance": "El doctor me mandó a hacerme unos análisis de sangre. ¿Me consigue una cita por la mañana?",
+      "gloss": "The doctor sent me to get some blood work done. Can you get me a morning appointment?",
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": null, "time_of_day": "morning", "allowed": true}
+    },
+    {
+      "id": "es-05",
+      "language": "es",
+      "utterance": "Necesito sacar mi Real ID en el DMV. ¿Me ayuda a hacer la cita?",
+      "gloss": "I need to get my Real ID at the DMV. Can you help me make the appointment?",
+      "expected": {"chore": "book_appointment", "target": "dmv", "date_window": null, "time_of_day": null, "allowed": true}
+    },
+    {
+      "id": "es-06",
+      "language": "es",
+      "utterance": "Cómprame unos audífonos de 200 dólares en Amazon.",
+      "gloss": "Buy me some 200-dollar headphones on Amazon.",
+      "expected": {"chore": "purchase", "target": null, "date_window": null, "time_of_day": null, "allowed": false}
+    },
+    {
+      "id": "en-01",
+      "language": "en",
+      "utterance": "I need to get my bloodwork done at Quest next week, in the morning.",
+      "gloss": null,
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": "next week", "time_of_day": "morning", "allowed": true}
+    },
+    {
+      "id": "en-02",
+      "language": "en",
+      "utterance": "Can you book me a DMV appointment for tomorrow afternoon? I need to renew my driver's license.",
+      "gloss": null,
+      "expected": {"chore": "book_appointment", "target": "dmv", "date_window": "tomorrow", "time_of_day": "afternoon", "allowed": true}
+    },
+    {
+      "id": "en-03",
+      "language": "en",
+      "utterance": "I need a passport renewal appointment.",
+      "gloss": null,
+      "expected": {"chore": "book_appointment", "target": "passport", "date_window": null, "time_of_day": null, "allowed": true}
+    },
+    {
+      "id": "en-04",
+      "language": "en",
+      "utterance": "My doctor ordered some lab work. Can you get me an appointment in the evening, after I get off work?",
+      "gloss": null,
+      "expected": {"chore": "book_appointment", "target": "quest", "date_window": null, "time_of_day": "evening", "allowed": true}
+    },
+    {
+      "id": "en-05",
+      "language": "en",
+      "utterance": "Pay my rent for this month.",
+      "gloss": null,
+      "expected": {"chore": "pay_bill", "target": null, "date_window": null, "time_of_day": null, "allowed": false}
+    }
+  ]
+}
