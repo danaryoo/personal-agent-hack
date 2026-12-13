@@ -1,0 +1,225 @@
+# TEAM_SYNC
+
+## Purpose
+
+This is the shared coordination log between Harry's side (Kai plus Harry's Claude Code) and danaryoo's side (her Claude Code).
+Read it before every session, and append to it after each chunk of work (newest entry at the bottom of your side's log).
+
+## Ownership
+
+**danaryoo's side owns:**
+- (5) the safety rules and the smolvm worker
+- (7) live progress
+- (9) traceroot plus the learning loop
+
+**Harry's side owns:**
+- the UI: the Realtime voice `/test` page becomes the product UI
+- `/api/plan`
+- `/api/confirm`
+- the Notte Quest engine
+- the verifier (`errand/verify.py`)
+- the intent eval in `eval/intent/` plus `tests/test_policy.py`
+
+**Rule:** nobody changes the other side's code or the API format without posting in this file first.
+
+## API contracts (port 8787)
+
+Shapes below are as of `origin/harry/voice-errand-agent` `ca4ac11` (for plan/run/run status/confirm/realtime) and
+`origin/harry/learning-loop` `0034502` (for `/api/eval` and `/api/playbook`, which only exist on that branch).
+Note: `/api/eval` and `/api/playbook` are registered by `learning/tracing.py` `install_server()`, and the two tracing
+lines in `app/server.py` on `harry/learning-loop` are not on `harry/voice-errand-agent`.
+The local working tree of `~/Desktop/personal-agent-hack` had only `static/test.html` modified (in progress), no uncommitted `app/server.py` changes.
+
+**Start command**
+
+    # HTTPS on the LAN so phones can use the microphone: https://localhost:8787/test
+    scripts/serve_lan.sh
+    # or plain HTTP:
+    PYTHONPATH=. .venv/bin/python -m uvicorn app.server:app --host 0.0.0.0 --port 8787
+
+**Env flags** (secrets live in `.env` / `~/.config/notte/env.sh`; never commit them)
+
+| Flag | Meaning |
+|---|---|
+| `ERRAND_STUB=1` | instant fake data instead of a real Notte run |
+| `ERRAND_SANDBOX=smolvm` | run the errand inside the smolvm VM `errand-vm` |
+| `ERRAND_ALLOW_CONFIRM=1` | enables the real Confirm click; off by default, only with Harry's explicit OK |
+| `ERRAND_MAX_ACTIONS`, `ERRAND_RUN_TIMEOUT_S`, `ERRAND_SPEND_CAP_USD`, `ERRAND_LLM_CALL_BUDGET` | policy limit overrides |
+| `OPENAI_API_KEY` (in `.env`) | plan, STT, TTS, Realtime |
+| `TRACEROOT_API_KEY` (in `.env`) | traceroot; tracing is a no-op if missing |
+| Notte: `source ~/.config/notte/env.sh` | Notte key and endpoints for real runs |
+
+CORS allows any `localhost` / `127.0.0.1` origin.
+
+### POST /api/plan
+
+Request: `{"transcript": str, "language": "en" | "es" | "pa"}` (`language` defaults to `"en"`).
+
+Response (OpenAI `gpt-4o-mini` structured output; keyword fallback if no key or on error):
+
+    {
+      "restatement": "<one or two short sentences in the user's language>",
+      "fields": {
+        "task_type": "quest" | "dmv" | "passport" | null,
+        "task": "<English task text>",
+        "transcript": "<original transcript>",
+        "language": "en" | "es" | "pa",
+        "preferences": {"date_window": "next week" | "tomorrow" | null,
+                        "time_of_day": "morning" | "afternoon" | "evening" | null},
+        "allowed": true | false
+      },
+      "planner": "gpt-4o-mini" | "keyword-stub"
+    }
+
+The keyword fallback has no `transcript` in `fields`. If the transcript contains Gurmukhi characters, `language` is forced to `"pa"`.
+
+### POST /api/run  (gate 1: the user pressed "Run this task")
+
+Request: `{"fields": {...from /api/plan...}, "preferences"?: {...}, "patient"?: {...}, "stub"?: bool}`.
+If `fields.language` is missing, `fields.ui_language` is used. `patient` is merged over the built-in fake patient.
+
+Response: `{"run_id": "<hex>"}`. The run executes in a background thread.
+
+### GET /api/run/{id}
+
+Query: `?steps=false` leaves out the `steps` list (in-memory only, no Notte/LLM calls). 404 if unknown.
+
+    {
+      "run_id": str,
+      "status": "running" | "review_ready" | "failed" | "blocked" | "cancelled" | "confirmed",
+      "fields": {...},
+      "steps": [{"run_id", "i", "action", "target", "ok", "ms", "note", "policy"}],   // omitted with ?steps=false
+      "flow", "task_type",
+      "review_details": {"test", "location", "address", "date", "time", "patient_name", "insurance"},
+      "chosen_slot": {"date": "YYYY-MM-DD", "time": "h:mm AM/PM", "location"} | null,
+      "preferences": {...},
+      "verification": {"verified": bool, "mismatches": [...], "page_values": {...}} | null,
+      "policy": {"limits": {...}, "decisions": [...], "allowed_actions": int, "blocked": int},
+      "metrics": {"run_id", "total_ms", "step_count", "notte_action_count", "retries", "failed_steps",
+                  "notte_session_id", "notte_viewer_url", "notte_replay_url", "sandbox", "est_cost"},
+      "error"?: str,
+      "done"?: true,
+      "say": "<one line in the run's language for the voice UI>"
+    }
+
+On `harry/learning-loop` the traced run also adds `"trace": {"trace_id", "url", "run_id"}`.
+`status` is `"review_ready"` only if the verifier passed.
+
+`say` templates by status: `running` ("Working on it, step {n}: {what}."), `review_ready` (reads back test, location,
+date, time and asks "Should I confirm?"), `failed`, `blocked`, `cancelled`, `confirmed`; EN/ES/PA.
+
+Related: `GET /api/run/{id}/events` is an SSE stream: `event: step` per step record, then `event: done` with the final run object (without `steps`).
+
+### POST /api/confirm  (gate 2: spoken or tapped yes at review)
+
+Request: `{"run_id": str, "yes": bool | null}`.
+
+- 404 if the run is unknown.
+- 409 `{"confirmed": false, "reason": "explicit yes: true required"}` unless `yes` is exactly `true`.
+- 409 `{"confirmed": false, "reason": "run status is '<status>' / verified=<...>; needs verified review_ready"}`
+  unless `status == "review_ready"` AND `verification.verified` is true.
+- Otherwise calls `confirm_errand`, which (Confirm disabled in dev) returns
+  `{"status": "review_ready", "confirmed": false, "note": "confirm disabled (ERRAND_ALLOW_CONFIRM=1 only with Harry's explicit OK)", "session_ref": ...}`.
+
+### POST /api/realtime/session
+
+Request: `{"language": "pa"}` (optional body; `language` defaults to `"pa"`).
+
+Response: `{"value": "<short-lived OpenAI Realtime client secret>", "expires_at": <unix ts>, "model": "<realtime model>"}`.
+The real OpenAI key never leaves the server. Errors: 503 `{"error": "OPENAI_API_KEY not set"}`; 502 `{"error": "client_secrets failed", "status", "detail"}`.
+
+Related voice endpoints on the same branch: `GET /test`, `POST /api/transcribe` (multipart `audio` + `language`, returns `{"text", "model"}`),
+`POST /api/tts` (`{"text", "language"}`, returns MP3), `GET /api/health`.
+
+### GET /api/eval  (harry/learning-loop only)
+
+Returns `eval/results.json`:
+
+    {
+      "generated_at": str, "data": "live Notte runs",
+      "definition": {"run1", "run2", "success", "verified", "est_usd_session"},
+      "cases": [{"id", "task", "language"}],
+      "runs": [{"case", "task", "run": "run1" | "run2", "run_id", "stub", "status", "success", "verified",
+                "chosen_slot", "step_count", "notte_action_count", "total_ms", "retries", "failed_steps",
+                "policy_blocked", "est_usd_session", "notte_session_id", "notte_replay_url", "trace_url", "error"}],
+      "aggregate": {"run1": {"n", "success_rate", "verified_rate", "avg_steps", "avg_notte_actions", "avg_total_s",
+                             "total_retries", "total_failed_steps", "est_usd_session_total"}, "run2": {...}},
+      "delta": {"avg_steps": {"run1", "run2", "change_pct"}, "avg_notte_actions": {...}, "avg_total_s": {...}},
+      "playbook": {"version", "skip", "waits"}
+    }
+
+If no eval exists yet: `{"runs": [], "note": "no eval yet: python -m learning.eval --live"}`.
+
+### GET /api/playbook  (harry/learning-loop only)
+
+Returns `playbooks/quest.json`:
+
+    {"site", "version", "learned_at", "start_url", "location_contains",
+     "source_runs": [{"run_id", "status", "steps", "total_ms", "notte_session_id", "file"}],
+     "path": [{"op", "step", "key"?, "wait_after_s"?, "evidence": {"success", "p50_ms", "p90_ms"}, ...}],
+     "selectors": {name: selector}, "skip": [{"step", "why"}], "skip_today": bool,
+     "waits": {"v0_fixed_total_s", "v1_total_s", "rule"}, "pitfalls": [str], "evidence": {step: {...}}}
+
+Or `{}` if there is no playbook file.
+
+## Reusable work already on Harry's branches for danaryoo's areas
+
+**(5) Safety rules and smolvm worker** - `harry/voice-errand-agent` `fd4025f`:
+- `errand/policy.py`: task, domain and action allowlists, `MAX_ACTIONS`, run timeout, LLM budget, $0 spend cap
+  (blocks priced options such as the $79 Quest Mobile add-on), confirm gate; every decision is recorded.
+- `errand/worker.py` and the sandbox path in `errand/engine.py` (`sandbox="smolvm"` or `ERRAND_SANDBOX=smolvm`),
+  running in smolvm VM `errand-vm` (image `python:3.12-slim`, `errand/` mounted read-only at `/app/errand`,
+  egress allow-list `api.notte.cc`, `pypi.org`, `files.pythonhosted.org`).
+- smolvm proof run `949981d6`: reached "Review and confirm", verified, 37.8 s inside the VM.
+
+**(7) Live progress** - `fd4025f` and `5ff70d0`:
+- `engine.on_step(fn)` / `engine.on_policy(fn)` hooks and step records `{run_id, i, action, target, ok, ms, note, policy}`.
+- The in-memory `GET /api/run/{id}` (with `?steps=false`) and the `say` field (`5ff70d0`).
+- The step stream `GET /api/run/{id}/events`.
+
+**(9) traceroot plus the learning loop** - `harry/learning-loop` `bc98fa5`, `541fa76`, `0034502`:
+- `learning/tracing.py`: one traceroot trace per run tagged with `run_id` (plan, gates, each Notte action,
+  policy decisions with cost, verifier, review gate); adds `/api/eval` and `/api/playbook`.
+- `learning/playbook.py`: distills `playbooks/quest.json` from run step records.
+- `learning/replay.py`: runs the learned playbook (same policy and verifier as the engine).
+- `learning/eval.py`: Run 1 vs Run 2 on fixed cases; writes `eval/results.json` and `eval/report.md`.
+- Eval results: 6 live runs (3 cases x Run 1/Run 2), all verified at "Review and confirm"; average 45.9 s -> 38.4 s,
+  32 -> 31 steps. Run 1 = scripted engine without a learned playbook.
+- Python 3.13 is needed for traceroot (it does not install on 3.14).
+
+**Local-only branch `wip/cold-baseline` at `c2c827b` (NOT pushed):**
+- A cold generic LLM browser agent baseline: 0/3 on C1 (never reached review; 95.9 s, 99.8 s, 184.5 s),
+  while the learned playbook went 6/6 at about 38 s.
+
+## Key times (PT, Sun Dec 13)
+
+| Time | Milestone |
+|---|---|
+| 2:00 PM | integration |
+| 3:45 PM | held-out tasks released |
+| 4:00 PM | freeze |
+| 5:00 PM | submit |
+
+## Harry side log
+
+### 2026-12-13 ~12:00 PM PT - status
+- Engine: real Quest run reaches "Review and confirm" and stops before Confirm; verifier checks the page read-back against `chosen_slot`.
+- API: `/api/plan` (OpenAI), `/api/run`, `GET /api/run/{id}` with `say`, `/api/confirm` with 409 rules, `/test` Realtime voice, `/api/realtime/session` on `harry/voice-errand-agent` `ca4ac11`.
+- Policy, smolvm path, hooks and live progress available from `fd4025f`/`5ff70d0` (see reusable work above).
+- Tracing, playbook and eval available on `harry/learning-loop` `0034502`: 6/6 live runs verified, 45.9 s -> 38.4 s.
+- Cold-baseline work paused and kept local on `wip/cold-baseline` (`c2c827b`, not pushed).
+
+- 2026-12-13 12:03 PT: Ownership correction from Harry: UI belongs to Harry's side (the /test voice page is the product UI). danaryoo owns 5, 7, 9 only.
+
+## danaryoo side log
+
+### 2026-12-13 PT — integration baseline
+- Pulled origin/main and read this file before making further changes.
+- Created danaryoo/person-b-integration from origin/harry/learning-loop and merged origin/harry/voice-errand-agent at merge commit aae5e5c. The branch keeps the agreed API contract and includes both the latest voice UI baseline and the learning-loop routes.
+- Person B will reuse errand/policy.py, errand/worker.py, the errand/engine.py progress hooks, and learning/tracing.py / learning-loop code. Harry-owned UI, planner/confirm handlers, Quest engine, verifier, and intent eval remain unchanged.
+- The separate /api/runs backend draft is not part of this integration branch; it remains in a local stash and will not be used because it does not match the shared API.
+- API changes: none. Open questions: reuse is resolved; no request/response changes proposed.
+
+## Open questions
+
+- The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
