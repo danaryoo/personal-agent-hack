@@ -261,3 +261,5 @@ Also changed:
 - Tests: `tests/test_policy_plan.py`. 24/24 pass in a trial merge with `harry/any-task` (only TEAM_SYNC.md conflicted).
 
 **Needs your fix (planner):** with the real model, "I need to send my rent payment on rentcafe" returns `ready=true`, task `generic`, domain `rentcafe.com`. Pay/Submit clicks and prices over $0 are still blocked, but the request is not refused.
+
+- 2026-12-13 12:55 PT (danaryoo): eval rerun on danaryoo's Mac (host, no sandbox) after the replay fix. Run 1: 3/3 verified. Run 2: 2/3; C3 hit the 240 s run timeout after date-picker clicks timed out. Averages are 107.8 s vs 108.2 s, so this set shows no speed-up (C1 run1 also took 219 s).
