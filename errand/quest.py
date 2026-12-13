@@ -9,7 +9,7 @@ from __future__ import annotations
 import json, os, time
 from datetime import date, timedelta
 
-from .engine import StepLog
+from .engine import StepLog, date_range, TIME_OF_DAY
 
 URL = "https://appointment.questdiagnostics.com/as-home"
 
@@ -47,11 +47,14 @@ DEFAULT_PLAYBOOK = {
 
 # JS: first visible available slot inside the card for the target location -> aria-label
 _SLOT_JS = """(() => {
-  const want = %s;
+  const want = %s; const hmin = %d, hmax = %d;
   const btns = Array.from(document.querySelectorAll('button.ds-option'));
   for (const b of btns) {
     const lab = b.getAttribute('aria-label') || '';
     if (!/not selected$/.test(lab) || b.offsetParent === null) continue;
+    const mm = lab.match(/^(\\d{1,2}):(\\d{2}) (AM|PM)/); if (!mm) continue;
+    let h = parseInt(mm[1]) %% 12; if (mm[3] === 'PM') h += 12;
+    if (h < hmin || h >= hmax) continue;
     let el = b, txt = '';
     for (let k = 0; k < 12 && el; k++) { el = el.parentElement; txt = el ? el.innerText : ''; if (/miles/.test(txt)) break; }
     if (txt.includes(want)) return lab;
@@ -88,7 +91,7 @@ def _parse_review(text: str, patient: dict) -> dict:
     }
 
 
-def run_quest(task, patient, language, playbook, keep_open: bool = False):
+def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = False):
     from notte_sdk import NotteClient
     pb = {**DEFAULT_PLAYBOOK, **(playbook or {})}
     S = {**DEFAULT_PLAYBOOK["selectors"], **pb.get("selectors", {})}
@@ -160,14 +163,25 @@ def run_quest(task, patient, language, playbook, keep_open: bool = False):
             time.sleep(2)
         # dates: iterate from today until the target location has a visible open slot
         slot = ""
-        for d in range(pb["max_days_ahead"]):
-            day = date.today() + timedelta(days=d)
+        prefs = prefs or {}
+        hmin, hmax = TIME_OF_DAY.get(prefs.get("time_of_day") or "", (0, 24))
+        start, end = date_range(prefs.get("date_window"))
+        today = date.today()
+        chosen_day = None
+        for d in range((end - today).days + 1):
+            day = today + timedelta(days=d)
             lab = f"{day.strftime('%A')} {day.day} {day.strftime('%B')} {day.year}"
-            if d > 0:
-                act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]')
+            if day < start:
+                continue
+            if day != today:
+                if not act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]', retries=0):
+                    act("click", "next set of dates", selector='button[aria-label="choose next set of dates"]', retries=0)
+                    time.sleep(2)
+                    act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]', retries=0)
                 time.sleep(2.5)
-            slot = js(f"find open slot {day.isoformat()}", _SLOT_JS % json.dumps(pb["location_contains"]))
+            slot = js(f"find open slot {day.isoformat()}", _SLOT_JS % (json.dumps(pb["location_contains"]), hmin, hmax))
             if slot and not slot.startswith("WRONG_LOCATION"):
+                chosen_day = day
                 break
             slot = ""
         if not slot:
@@ -188,6 +202,9 @@ def run_quest(task, patient, language, playbook, keep_open: bool = False):
         if "Review and confirm" in rv.get("text", "") or "Review and confirm" in rv.get("h", ""):
             out["status"] = "review_ready"
             out["review_details"] = _parse_review(rv["text"], patient)
+            out["chosen_slot"] = {"date": chosen_day.isoformat(), "time": slot.split(" not selected")[0],
+                                  "location": out["review_details"].get("location", "") + ", " + out["review_details"].get("address", "")}
+            out["preferences"] = prefs
         else:
             out["error"] = "did not reach review screen"
     except Exception as e:  # noqa: BLE001

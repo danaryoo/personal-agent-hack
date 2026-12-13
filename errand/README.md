@@ -5,8 +5,11 @@ from errand import run_errand, confirm_errand, engine
 engine.on_step(lambda rec: print(rec))      # hook: one record per Notte action (for traceroot)
 r = run_errand(task="bloodwork appointment near 93630",
                patient={"first_name": "Test", "last_name": "Patient"},
-               language="es", playbook=None)          # playbook=None -> cold run
-# r = {status, review_details, steps, metrics}
+               language="es", playbook=None,          # playbook=None -> cold run
+               preferences={"date_window": "next week", "time_of_day": "morning"})  # optional; else parsed from task
+# r = {status, review_details, chosen_slot, preferences, steps, metrics}
+# chosen_slot: {date (ISO), time, location} = earliest open slot matching preferences
+# date_window: "next week" | "tomorrow" | "YYYY-MM-DD/YYYY-MM-DD" | None (= next 14 days); time_of_day: morning|afternoon|evening|None
 # status: "review_ready" | "failed" | "confirmed"
 # review_details: test, location, address, date, time, patient_name, insurance
 # steps: [{i, action, target, ok, ms, note}]
