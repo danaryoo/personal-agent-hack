@@ -64,7 +64,7 @@ def page(text, **kw):
 class ConfirmStep(unittest.TestCase):
     def run_confirm(self, pages):
         calls = []
-        with mock.patch("notte_sdk.endpoints.sessions.RemoteSession", lambda session_id=None: FakeSession(pages, calls)), \
+        with mock.patch("errand.engine.attach_session", lambda session_id: FakeSession(pages, calls)), \
              mock.patch.dict(os.environ, {"ERRAND_RUNS_DIR": "/tmp/errand_test_runs"}):
             return confirm_quest("sess1", "run1", "/tmp/errand_test_runs"), calls
 

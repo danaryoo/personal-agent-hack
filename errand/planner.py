@@ -10,7 +10,7 @@ Returns {intent, language, task_type, required_fields, collected, missing_fields
 intent: smalltalk | need_task | collecting | ready | confirm | unsafe
 """
 from __future__ import annotations
-import logging
+import logging, os
 import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
@@ -432,7 +432,7 @@ def fake_profile(vals: dict) -> dict:
         city = city or c2
         zipc = z
     prof = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
-            "email": "test@example.com", "insurance": "bring card to appointment",
+            "email": (os.getenv("PRIMITIVE_INBOX") or "test@example.com") if os.getenv("DEMO") == "1" else "test@example.com", "insurance": "bring card to appointment",
             "phone": f"{area}5550100" if area != "555" else "5555550100",
             "address": addr, "license_number": "X0000001", "id_number": "X0000001", "case_number": "TEST-0001"}
     if city:

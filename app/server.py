@@ -380,11 +380,18 @@ def api_cancel(body: CancelIn):
         raise HTTPException(404)
     sid = (r.get("metrics") or {}).get("notte_session_id")
     closed = False
+    err = None
     if sid and os.getenv("ERRAND_STUB") != "1" and not r.get("stub"):
         from errand.engine import cancel_errand
-        closed = cancel_errand(sid)
+        try:
+            closed = cancel_errand(sid)
+        except Exception as e:  # noqa: BLE001
+            closed, err = False, type(e).__name__
     r["status"] = "cancelled"; r["done"] = True
-    return {"cancelled": True, "status": "cancelled", "session_closed": closed}
+    out = {"cancelled": True, "status": "cancelled", "session_closed": closed}
+    if err:
+        out["note"] = "cancelled, but closing the browser session failed (" + err + ")"
+    return out
 
 
 @app.post("/api/confirm")
@@ -399,7 +406,13 @@ def api_confirm(body: ConfirmIn):
                             "reason": f"run status is {r.get('status')!r} / verified={(r.get('verification') or {}).get('verified')}; needs verified review_ready"})
     if (r.get("task_type") or "quest") != "quest":
         return JSONResponse(status_code=409, content={"confirmed": False, "reason": "booking is only wired for the Quest flow; stopping at review"})
-    res = confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)     # traced wrapper takes one arg
+    try:
+        res = confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)     # traced wrapper takes one arg
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse(status_code=200, content={"confirmed": False, "status": "failed",
+                            "note": "Confirm failed before booking: " + type(e).__name__ + ": " + str(e)[:160], "error": type(e).__name__})
+    if not isinstance(res, dict):
+        res = {"confirmed": False, "status": "failed", "note": "unexpected confirm result"}
     if res.get("confirmed"):
         r["status"] = "confirmed"
         r["confirmation"] = {k: res.get(k) for k in ("confirmation_number", "links")}
