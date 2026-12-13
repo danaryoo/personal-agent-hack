@@ -8,7 +8,7 @@ GET  /api/run/{id}                                   -> {status, steps, review_d
 GET  /api/run/{id}/events                            -> SSE stream of step records, then a final "done" event
 POST /api/confirm  {run_id, yes}                     -> gate 2: spoken/tapped yes at review (Confirm disabled in dev)
 """
-import asyncio, json, os, re, threading, uuid
+import asyncio, json, os, re, threading, time, uuid
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -26,6 +26,87 @@ app = FastAPI(title="Voice Errand Agent")
 ROOT = os.path.dirname(os.path.dirname(__file__))
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
                    allow_methods=["*"], allow_headers=["*"])
+
+# ---- structured request log (one line per request) for /api/plan, /api/run, /api/realtime/session, /api/transcribe ----
+import logging as _logging
+from datetime import datetime as _dt
+REQ_LOG = _logging.getLogger("errand.requests")
+if not REQ_LOG.handlers:
+    _h = _logging.StreamHandler()          # stderr -> serve_lan.log (serve_lan.sh redirects the server output there)
+    _h.setFormatter(_logging.Formatter("%(message)s"))
+    REQ_LOG.addHandler(_h); REQ_LOG.setLevel(_logging.INFO); REQ_LOG.propagate = False
+_LOGGED_PATHS = ("/api/plan", "/api/run", "/api/realtime/session", "/api/transcribe")
+
+
+def _client_ip(request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "-"
+
+
+@app.middleware("http")
+async def structured_request_log(request, call_next):
+    if request.url.path not in _LOGGED_PATHS:
+        return await call_next(request)
+    t0 = time.perf_counter()
+    req_json = {}
+    if request.method == "POST" and "application/json" in (request.headers.get("content-type") or ""):
+        try:
+            req_json = json.loads(await request.body() or b"{}")
+            if not isinstance(req_json, dict):
+                req_json = {}
+        except Exception:  # noqa: BLE001
+            req_json = {}
+    response = await call_next(request)
+    try:
+        path = request.url.path
+        body = b""
+        async for chunk in response.body_iterator:
+            body += chunk
+        from starlette.responses import Response as _Resp
+        new = _Resp(content=body, status_code=response.status_code, headers=dict(response.headers), media_type=response.media_type)
+        out = {}
+        try:
+            out = json.loads(body or b"{}")
+            if not isinstance(out, dict):
+                out = {}
+        except Exception:  # noqa: BLE001
+            out = {}
+        sid = request.cookies.get("pah_sid") or "-"
+        for h in new.headers.getlist("set-cookie"):
+            if h.startswith("pah_sid="):
+                sid = h.split(";", 1)[0].split("=", 1)[1]
+        lock = bool(req_json.get("lock"))
+        lang = req_json.get("language")
+        if path == "/api/transcribe":
+            lang = None                      # multipart form; language not parsed here
+        slots, task = [], None
+        if path == "/api/plan":
+            col = out.get("collected") or {}
+            slots = sorted(k for k, v in col.items() if str(v or "").strip())
+            task = out.get("task_type")
+            lang = out.get("language") or lang
+            lock = bool(req_json.get("lock"))
+        elif path == "/api/run":
+            f = req_json.get("fields") or {}
+            col = ((f.get("plan") or {}).get("collected")) or {}
+            slots = sorted(k for k, v in col.items() if str(v or "").strip())
+            task = f.get("task_type")
+            lang = f.get("language") or lang
+        place = {}
+        if path == "/api/plan":
+            col = out.get("collected") or {}
+            place = {k: col[k] for k in ("city", "zip") if str(col.get(k) or "").strip()}
+        rec = {"ts": _dt.now().astimezone().isoformat(timespec="milliseconds"), "path": path, "ip": _client_ip(request),
+               "session": sid, "lang": lang, "lock": lock, "slots": slots, "place": place, "task_type": task,
+               "status": response.status_code, "ms": int((time.perf_counter() - t0) * 1000)}
+        REQ_LOG.info("REQ " + json.dumps(rec, ensure_ascii=False))
+        return new
+    except Exception:  # noqa: BLE001
+        return response
+
+
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "static")), name="static")
 RUNS: dict[str, dict] = {}
 
@@ -285,7 +366,7 @@ def api_plan(body: PlanIn, request: Request, response: Response):
     utter = history_in + ([body.transcript] if body.transcript.strip() else [])
     tt_prev = body.task_type if body.task_type else mem.get("task_type")
     live = bool(os.getenv("OPENAI_API_KEY")) and os.getenv("PLAN_STUB") != "1"
-    p = planner.plan_turn(utter, body.collected, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
+    p = planner.plan_turn(utter, collected_in, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
                           ready_before=bool(body.ready or (mem.get("ready") and not body.collected and not body.history)), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
                           demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
