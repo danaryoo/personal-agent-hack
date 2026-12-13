@@ -26,6 +26,7 @@ h1{font-size:14px;font-weight:600;color:var(--mut);margin:0;letter-spacing:.2px}
 #tapHint.flash{animation:shake .45s}
 @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 body.on #tapHint{display:none}
+#ask{width:100%;margin-top:10px;padding:14px 18px;border-radius:20px;background:#eff6ff;border:1px solid #bfdbfe;font-size:22px;font-weight:650;line-height:1.35;text-align:center;max-height:32vh;overflow:auto}
 #statusPill{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:15px;color:var(--mut);min-height:22px;text-align:center}
 #statusPill .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
 #statusPill.live .dot{background:#16a34a;box-shadow:0 0 0 3px #bbf7d0} #statusPill.busy .dot{background:#2563eb;box-shadow:0 0 0 3px #bfdbfe}
@@ -93,6 +94,7 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
   <div id="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><button id="talk" class="bigbtn-orb" aria-label="Tap to talk">Tap to talk</button></div>
   <div id="tapHint"><b>Tap to talk</b><span id="invite" lang="en">Let's make an appointment</span></div>
   <div id="statusPill"><span class="dot"></span><span id="liveState"></span></div>
+  <div id="ask" class="hide" dir="auto" role="status" aria-live="polite"></div>
   <audio id="remoteAudio" autoplay playsinline></audio>
 </section>
 <section id="runBox" class="hide">
@@ -223,6 +225,7 @@ function renderRun(s){
 function showAnswer(s){ const rd = s.review_details || {}; setPill("review");
   $("runBox").classList.remove("hide"); $("final").classList.remove("hide"); $("final").textContent = rd.answer || ""; return rd.answer || ""; }
 function showReview(s){ const rd = s.review_details || {}, t = TL();
+  showAsk(s.say);
   $("reviewBox").classList.remove("hide");
   $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time],["Page", rd.page_title]].filter(([k,v]) => v).map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
   if (!rtOn) gate = 2; }
@@ -231,6 +234,9 @@ let lastUserText = "";
 let ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: null, script: null};   // this session's planner state (blank at start)
 let lastUserUsed = true;
 function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: keep, script: ps.script || null}; plan = null; }
+// what the agent is asking, on screen, in the user's language ("" hides it)
+function showAsk(text){ const el = $("ask"); el.textContent = text || ""; el.lang = lang; el.classList.toggle("hide", !text); }
+
 async function planTurn(said, langHint){
   const hint = ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
   const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required, script: ps.script || null});
@@ -238,6 +244,7 @@ async function planTurn(said, langHint){
   ps.history.push(said); ps.collected = j.collected || ps.collected; ps.task_type = j.task_type || ps.task_type; ps.ready = !!j.ready; ps.lang = j.language || ps.lang;
   ps.asked = j.asked || ps.asked; ps.script = j.script || ps.script; ps.required = (j.required_fields && j.required_fields.length) ? j.required_fields : ps.required;
   if (j.language) setLang(j.language);
+  showAsk(j.say);
   plan = j; return j; }
 async function toolPlan(a){
   for (let i = 0; i < 15 && lastUserUsed; i++) await new Promise(r => setTimeout(r, 100));   // wait briefly for the real transcription
@@ -263,7 +270,7 @@ async function toolRun(a){
   if (runPhase === "failed" && !a.retry_confirmed) return {status: "failed", note: "The last run failed. Ask the user if they want to try again. Only call run_errand again with retry_confirmed=true after a new clear yes."};
   if (runPhase === "review") return {status: "review_ready", run_id: runId, note: "The review is already ready and waiting for the user's yes. Do not start a new run. If the user said yes, call confirm_errand with yes=true. Only start over if the user clearly asks to change the appointment."};
   if (!(plan && plan.fields && plan.fields.allowed)) return {status: "not_ready", note: "The errand is not ready yet. Keep asking: " + ((plan && plan.say) || "ask what they need")};
-  runPhase = "running"; $("final").classList.add("hide");
+  runPhase = "running"; $("final").classList.add("hide"); showAsk("");
   const f = {...plan.fields};
   if (a.task && !f.task) f.task = a.task;
   f.language = lang;
@@ -364,7 +371,7 @@ async function startCall(){
   if (!sdp.ok) { $("liveState").textContent = "WebRTC failed " + sdp.status; hangup(); return; }
   await pc.setRemoteDescription({type:"answer", sdp: await sdp.text()});
 }
-function hangup(){ rtOn = false; setPill(""); try { dc && dc.close(); } catch(e){} try { pc && pc.close(); } catch(e){}
+function hangup(){ rtOn = false; setPill(""); showAsk(""); try { dc && dc.close(); } catch(e){} try { pc && pc.close(); } catch(e){}
   if (micStream) micStream.getTracks().forEach(t => t.stop()); pc = dc = micStream = null;
   $("talk").classList.remove("on"); $("talk").textContent = TL().talk; if ($("liveState").textContent === "connected") $("liveState").textContent = "ended"; }
 $("talk").onclick = () => rtOn ? hangup() : startCall().catch(e => { $("liveState").textContent = "mic/connection: " + e.message; });
@@ -566,7 +573,7 @@ function layout(){ const st = $("stage"), lm = $("liveMode");
   const others = lm.offsetHeight - wrap.offsetHeight + rbh + 12;
   const s = Math.max(130, Math.min(st.clientWidth - 40, 400, st.clientHeight - others));
   wrap.style.width = wrap.style.height = Math.round(s) + "px"; sizeCanvas(); }
-if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe($("stage")); ro.observe($("runBox")); ro.observe($("tapHint")); ro.observe($("statusPill")); }
+if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe($("stage")); ro.observe($("runBox")); ro.observe($("tapHint")); ro.observe($("statusPill")); ro.observe($("ask")); }
 window.addEventListener("resize", layout); window.addEventListener("orientationchange", layout);
 new MutationObserver(layout).observe($("liveState"), {childList: true, characterData: true, subtree: true});
 layout(); requestAnimationFrame(frame);
