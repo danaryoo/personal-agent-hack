@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry import trace
 
@@ -205,4 +206,4 @@ def _run_worker_with_context(
 
 @app.exception_handler(HTTPException)
 async def http_error_handler(request, exc: HTTPException):  # noqa: ANN001
-    return await app.exception_handlers[HTTPException](request, exc)
+    return await http_exception_handler(request, exc)
