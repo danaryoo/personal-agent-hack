@@ -197,7 +197,8 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
         for key in ("address", "city", "zip", "email", "phone"):
             act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
         act("click", "mobile? no", selector=S["mobile_no"])
-        act("click", "Continue (who's visiting)", selector=S["continue"])
+        if not act("click", "Continue (who's visiting)", selector=S["continue"]):
+            raise RuntimeError("the form rejected the patient details (check date of birth, sex and phone)")
         time.sleep(1.5)
         act("click", "Reason: All Other Tests", selector=S["reason"])
         time.sleep(1.5)

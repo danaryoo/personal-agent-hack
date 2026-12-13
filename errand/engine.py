@@ -19,6 +19,7 @@ from datetime import date, timedelta
 from typing import Callable, Optional
 
 from . import live
+from . import normalize
 from . import policy as P
 
 STEP_HOOKS: list[Callable[[dict], None]] = []
@@ -223,6 +224,9 @@ def _patient_from_plan(patient: dict, plan: dict | None) -> dict:
         p["zip"] = z
     elif z and not c.get("city"):
         p["city"] = z
+    for k, fix in normalize.FORM_FIELDS.items():
+        if p.get(k):
+            p[k] = fix(p[k])                              # None -> reported as unreadable before the run
     return p
 
 
@@ -249,8 +253,11 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     base = {"run_id": run_id, "task_type": task_type, "preferences": prefs, "review_details": {}, "chosen_slot": None,
             "verification": None, "flow": flow}
     missing = [k for k in ("address", "city", "zip") if task_type == "quest" and not patient.get(k)]
+    unreadable = [k for k in normalize.FORM_FIELDS if task_type == "quest" and not patient.get(k)]
     if td["policy_decision"] == "blocked":
         out = {**base, "status": "blocked", "error": td["detail"], "metrics": {}}
+    elif unreadable:
+        out = {**base, "status": "failed", "error": "could not read " + ", ".join(unreadable), "metrics": {}}
     elif missing:
         out = {**base, "status": "failed", "error": "missing " + ", ".join(missing) + " (no default location)", "metrics": {}}
     else:
