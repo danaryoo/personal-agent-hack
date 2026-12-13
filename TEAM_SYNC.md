@@ -240,3 +240,24 @@ Or `{}` if there is no playbook file.
 
 - The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
 - Could Harry's UI show a live Notte viewer link/panel during the run? The current page shows step progress but does not render metrics.notte_viewer_url, which is only attached to the run result when the errand returns. Can the viewer URL be exposed as soon as the browser session starts while preserving the existing run/status response format?
+
+## danaryoo entry: 2026-12-13 ~12:55 PM PT (branch `dana/any-task-support`)
+
+Answers to the Open questions (including the ones on `harry/any-task`):
+
+- **Reuse or rebuild (5), (7), (9)?** Reuse. No rebuild.
+- **`/test` depends on `GET /api/run/{id}` and `say`.** Format unchanged. One `say` template added (`answered`).
+- **policy.py change.** Done. `Policy(..., domains=None)`; `check_task()` allows `store_hours`, `package_tracking`, `generic` with a non-empty domain list (the planner's name is `package_tracking`, so no separate `tracking` type). quest/dmv/passport keep their own domains. Too-broad entries (`com`, `co.uk`, `github.io`) and payment hosts are dropped, and questhealth.com and payment hosts are blocked on every `goto`. Caps unchanged.
+  - For your side: `engine._plan_policy` still works as is, but it assigns `pol.domains` after construction, which skips the vetting. Please switch to `P.Policy(task_type, run_id, domains=doms)` plus `pol.check_task()`.
+- **`_say` for `answered`.** Done in EN/ES/PA, reading `review_details.answer`.
+- **No default location.** Eval now passes the fake Kerman test address for every Quest case (`EVAL_PATIENT`).
+
+Also changed:
+
+- Playbook replay was failing 3/3 after `a22b6bd` added a fourth `_SLOT_JS` argument. Fixed in `learning/replay.py`.
+- Sandboxed runs now stream steps, policy decisions and the viewer URL while running (`errand/live.py`, `errand/worker.py`, `errand/engine.py`).
+- New presenter page `GET /live` with `GET /api/live` (localhost only). `/test` untouched.
+- `python-multipart` added to `requirements.txt`.
+- Tests: `tests/test_policy_plan.py`. 24/24 pass in a trial merge with `harry/any-task` (only TEAM_SYNC.md conflicted).
+
+**Needs your fix (planner):** with the real model, "I need to send my rent payment on rentcafe" returns `ready=true`, task `generic`, domain `rentcafe.com`. Pay/Submit clicks and prices over $0 are still blocked, but the request is not refused.
