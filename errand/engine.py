@@ -192,6 +192,7 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
                preferences: dict | None = None, stub: bool | None = None, run_id: str | None = None,
                sandbox: str | None = None) -> dict:
     run_id = run_id or uuid.uuid4().hex
+    live.watch(run_id)
     if stub is None:
         stub = os.getenv("ERRAND_STUB") == "1"
     sandbox = sandbox if sandbox is not None else os.getenv("ERRAND_SANDBOX", "")
@@ -199,7 +200,6 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     prefs = parse_preferences(task, preferences)
     if sandbox == "smolvm" and not stub:
         return _run_in_smolvm(task, patient, language, playbook, prefs, run_id)
-    live.watch(run_id)
     task_type = P.classify_task(task) or "unknown"
     pol = P.Policy(task_type, run_id)
     log = StepLog(run_id)
