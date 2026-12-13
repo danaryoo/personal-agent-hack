@@ -8,13 +8,12 @@ Read it before every session, and append to it after each chunk of work (newest 
 ## Ownership
 
 **danaryoo's side owns:**
-- the UI
 - (5) the safety rules and the smolvm worker
 - (7) live progress
 - (9) traceroot plus the learning loop
 
 **Harry's side owns:**
-- the Realtime voice \`/test\` page
+- the UI: the Realtime voice \`/test\` page becomes the product UI
 - \`/api/plan\`
 - \`/api/confirm\`
 - the Notte Quest engine
@@ -209,6 +208,8 @@ Or \`{}\` if there is no playbook file.
 - Policy, smolvm path, hooks and live progress available from \`fd4025f\`/\`5ff70d0\` (see reusable work above).
 - Tracing, playbook and eval available on \`harry/learning-loop\` \`0034502\`: 6/6 live runs verified, 45.9 s -> 38.4 s.
 - Cold-baseline work paused and kept local on \`wip/cold-baseline\` (\`c2c827b\`, not pushed).
+
+- 2026-12-13 12:03 PT: Ownership correction from Harry: UI belongs to Harry's side (the /test voice page is the product UI). danaryoo owns 5, 7, 9 only.
 
 ## danaryoo side log
 
