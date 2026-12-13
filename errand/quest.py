@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from .engine import StepLog, date_range, TIME_OF_DAY
 from .policy import Policy, PolicyViolation, PRICE
 from .verify import verify
+from .formfill import FormFiller, PaymentStop, build_field_map
 
 URL = "https://appointment.questdiagnostics.com/as-home"
 RUNS_DIR = os.getenv("ERRAND_RUNS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "runs"))
@@ -211,12 +212,11 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
                    before_retry=lambda: act("click", "Reject cookies", selector=S["reject_cookies"], retries=0)):
             raise RuntimeError("schedule button")
         act("click", "Continue as a guest", selector=S["guest"])
-        for key in ("first_name", "last_name", "dob"):
-            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
-        act("click", "sex", selector=S["sex"].format(sex=patient.get("sex", "male").lower()))
-        for key in ("address", "city", "zip", "email", "phone"):
-            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
-        act("click", "mobile? no", selector=S["mobile_no"])
+        ff = FormFiller(act, js, log, S)
+        try:
+            ff.fill_all(build_field_map(patient))      # explicit map; fill -> read back -> compare -> retry once; logs each field
+        finally:
+            out["metrics"]["form_fields"] = dict(ff.results)
         act("click", "Continue (who's visiting)", selector=S["continue"])
         time.sleep(1.5)
         act("click", "Reason: All Other Tests", selector=S["reason"])
@@ -282,9 +282,10 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
             if not slot:
                 raise RuntimeError("slot taken, and no other open slot matching preferences")
         page_price_scan("insurance")
-        if not act("click", "Insurance: bring to appointment", selector=S["insurance_bring"], retries=1,
-                   before_retry=lambda: time.sleep(3)):
-            time.sleep(2)
+        try:
+            ff.choose_insurance()
+        finally:
+            out["metrics"]["form_fields"] = dict(ff.results)
         time.sleep(1.5)
         act("click", "Review details", selector=S["review"], retries=1, before_retry=lambda: time.sleep(3))
         time.sleep(3)
@@ -313,7 +314,7 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
             out["metrics"]["review_screenshot"] = path
         except Exception as e:  # noqa: BLE001
             out["metrics"]["review_screenshot_error"] = str(e)[:120]
-    except PolicyViolation as e:
+    except (PolicyViolation, PaymentStop) as e:
         out["status"] = "blocked"
         out["error"] = str(e)
     except Exception as e:  # noqa: BLE001
