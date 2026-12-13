@@ -187,6 +187,7 @@ function instructions(){
   "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
   "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
   "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
+  "Until you have clearly heard the user speak, use English. Noise or silence is not a language.\n" +
   "Ask only what the 'say' text asks. Never list or preview other details you might need.\n" +
   "2) Then say the 'say' text it returns, naturally, in the user's language, and nothing more: one question at a time. For small talk, answer briefly and offer help.\n" +
   "3) When plan_errand returns ready=true, it gives a summary: read it and ask if you should run it. When the user clearly says yes, plan_errand returns intent=confirm: then call run_errand.\n" +
@@ -356,7 +357,7 @@ async function startCall(){
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe", prompt:"Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."}}}}}); window.__events.push({connected: true}); };
+      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe", prompt:"Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});

@@ -377,7 +377,7 @@ from fastapi import File, Form, UploadFile
 from fastapi.responses import Response
 
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
-STT_PROMPT = "Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."
+STT_PROMPT = "Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."   # vocabulary only: naming a language biases the transcript
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
 

@@ -298,3 +298,5 @@ Also changed:
 - Quest/DMV/passport run path is unchanged: it already defaulted FAKE_PATIENT; collected now carries address "1 Test Street".
 
 - 2026-12-13 ~2:15 PM PT (danaryoo): a live run failed because the Quest form got `dob` as `1997-11-17` and `sex` as `femenino`, then clicked dates until the 240 s timeout. Added `errand/normalize.py`, applied in `engine._patient_from_plan` (your function), and `quest.py` now stops if the who's-visiting Continue fails (your file). In `static/test.html`: rotating invitation re-added and one line in `instructions()`. Not changed: planner. Spoken dates in words can still be rejected there, because `_seen` compares digits.
+
+- 2026-12-13 ~2:25 PM PT (danaryoo, your files): the transcription hint named Punjabi and turned "Quest appointment" into "Request appointment" in a test. `STT_PROMPT` (server) and the Realtime transcription prompt (`static/test.html`) are now a neutral vocabulary list; `instructions()` says to use English until speech is clearly heard.
