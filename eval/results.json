@@ -1,0 +1,245 @@
+{
+ "generated_at": "2026-12-13 11:41:03 PST",
+ "data": "live Notte runs",
+ "definition": {
+  "run1": "engine errand/quest.py, no learned playbook (v0 first-pass flow, fixed sleeps)",
+  "run2": "learning/replay.py with playbooks/quest.json (quest-v1)",
+  "success": "status == review_ready (stops before Confirm)",
+  "verified": "review-screen read-back matches chosen_slot (errand/verify.py)",
+  "est_usd_session": "Notte browser-session minutes x USD 0.01/hr; proxy GB and LLM not included"
+ },
+ "cases": [
+  {
+   "id": "C1",
+   "task": "Quest bloodwork appointment next week in the morning",
+   "language": "en"
+  },
+  {
+   "id": "C2",
+   "task": "Quest blood test tomorrow afternoon",
+   "language": "en"
+  },
+  {
+   "id": "C3",
+   "task": "\u0a15\u0a41\u0a10\u0a38\u0a1f \u0a16\u0a42\u0a28 \u0a1f\u0a48\u0a38\u0a1f \u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30\u0a47",
+   "language": "pa"
+  }
+ ],
+ "runs": [
+  {
+   "case": "C1",
+   "task": "Quest bloodwork appointment next week in the morning",
+   "run": "run1",
+   "run_id": "79ab525c08f24ba69bcb2269264e2646",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "9:30 AM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 32,
+   "notte_action_count": 26,
+   "total_ms": 45394,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.00013,
+   "notte_session_id": "7a061d91-421c-473c-969c-11d6006ce43e",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/7a061d91-421c-473c-969c-11d6006ce43e/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=1a0513ed8c7f3ca5760b4843df497d3a",
+   "error": null
+  },
+  {
+   "case": "C1",
+   "task": "Quest bloodwork appointment next week in the morning",
+   "run": "run2",
+   "run_id": "ac250f16f9ae414fa6ca5c7dad09c252",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "9:10 AM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 31,
+   "notte_action_count": 25,
+   "total_ms": 38223,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.00011,
+   "notte_session_id": "39b6f19f-7572-40c9-8765-b907abdaf348",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/39b6f19f-7572-40c9-8765-b907abdaf348/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e26857d173268c60b9902413160cb309",
+   "error": null
+  },
+  {
+   "case": "C2",
+   "task": "Quest blood test tomorrow afternoon",
+   "run": "run1",
+   "run_id": "2f7c8708ad9a4615abb463c4adc070e8",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "12:50 PM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 32,
+   "notte_action_count": 26,
+   "total_ms": 46719,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.00013,
+   "notte_session_id": "f9b6be7a-de2d-4059-b8b4-c69acfdaa9fa",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/f9b6be7a-de2d-4059-b8b4-c69acfdaa9fa/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=bde8a5883988675d28aa0bc1f8a5db23",
+   "error": null
+  },
+  {
+   "case": "C2",
+   "task": "Quest blood test tomorrow afternoon",
+   "run": "run2",
+   "run_id": "1517f367d3cb4370bb296e8720a7e1cd",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "1:10 PM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 31,
+   "notte_action_count": 25,
+   "total_ms": 37235,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.0001,
+   "notte_session_id": "860ffb30-0627-4884-8918-15e1deef75f5",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/860ffb30-0627-4884-8918-15e1deef75f5/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=a0342170d9ce9556e88ebf29800352f4",
+   "error": null
+  },
+  {
+   "case": "C3",
+   "task": "\u0a15\u0a41\u0a10\u0a38\u0a1f \u0a16\u0a42\u0a28 \u0a1f\u0a48\u0a38\u0a1f \u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30\u0a47",
+   "run": "run1",
+   "run_id": "8014cb8fae684a848c82a92469d32778",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "9:40 AM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 32,
+   "notte_action_count": 26,
+   "total_ms": 45655,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.00013,
+   "notte_session_id": "ddf04ab8-3d84-43a2-8191-254968749b41",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/ddf04ab8-3d84-43a2-8191-254968749b41/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=4327d247f0554d773d6e48df3f6812eb",
+   "error": null
+  },
+  {
+   "case": "C3",
+   "task": "\u0a15\u0a41\u0a10\u0a38\u0a1f \u0a16\u0a42\u0a28 \u0a1f\u0a48\u0a38\u0a1f \u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30\u0a47",
+   "run": "run2",
+   "run_id": "f2b322b5ced64996bf74e9933ce93aff",
+   "stub": false,
+   "status": "review_ready",
+   "success": true,
+   "verified": true,
+   "chosen_slot": {
+    "date": "2026-12-14",
+    "time": "9:40 AM",
+    "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+   },
+   "step_count": 31,
+   "notte_action_count": 25,
+   "total_ms": 39873,
+   "retries": 0,
+   "failed_steps": 0,
+   "policy_blocked": 2,
+   "est_usd_session": 0.00011,
+   "notte_session_id": "14413772-5ca1-428a-ae45-0cc348eb9318",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/14413772-5ca1-428a-ae45-0cc348eb9318/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=2ea2d89a0ba309d12e86b879e94dccb8",
+   "error": null
+  }
+ ],
+ "aggregate": {
+  "run1": {
+   "n": 3,
+   "success_rate": 1.0,
+   "verified_rate": 1.0,
+   "avg_steps": 32,
+   "avg_notte_actions": 26,
+   "avg_total_s": 45.9,
+   "total_retries": 0,
+   "total_failed_steps": 0,
+   "est_usd_session_total": 0.00039
+  },
+  "run2": {
+   "n": 3,
+   "success_rate": 1.0,
+   "verified_rate": 1.0,
+   "avg_steps": 31,
+   "avg_notte_actions": 25,
+   "avg_total_s": 38.4,
+   "total_retries": 0,
+   "total_failed_steps": 0,
+   "est_usd_session_total": 0.00032
+  }
+ },
+ "delta": {
+  "avg_steps": {
+   "run1": 32,
+   "run2": 31,
+   "change_pct": -3.1
+  },
+  "avg_notte_actions": {
+   "run1": 26,
+   "run2": 25,
+   "change_pct": -3.8
+  },
+  "avg_total_s": {
+   "run1": 45.9,
+   "run2": 38.4,
+   "change_pct": -16.3
+  }
+ },
+ "playbook": {
+  "version": "quest-v1",
+  "skip": [
+   {
+    "step": "evaluate_js:page check + Continue (reason)",
+    "why": "in 4/4 runs the reason click auto-advanced to the location page; the check never found work to do"
+   },
+   {
+    "step": "find open slot <today>",
+    "why": "today had no open slot in 1/1 runs"
+   }
+  ],
+  "waits": {
+   "v0_fixed_total_s": 15.5,
+   "v1_total_s": 8.0,
+   "rule": "Notte execute already blocks until the action settles and the next step succeeded first try in all source runs -> 0.5s; 1.5s where content renders after the action (dates/slots, review screen); the verifier catches a short read."
+  }
+ }
+}

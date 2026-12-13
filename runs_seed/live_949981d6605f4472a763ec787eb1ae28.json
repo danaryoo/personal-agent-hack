@@ -1,0 +1,669 @@
+{
+ "run_id": "949981d6605f4472a763ec787eb1ae28",
+ "task_type": "quest",
+ "preferences": {
+  "time_of_day": "morning",
+  "date_window": "next week"
+ },
+ "review_details": {
+  "test": "All Other Tests",
+  "location": "Quest Diagnostics - Kerman South Madera",
+  "address": "177 S Madera Ave, Kerman, CA 93630-1101",
+  "date": "December 14, 2026",
+  "time": "9:40 AM",
+  "patient_name": "Test Patient",
+  "insurance": "Patient will bring insurance card to the appointment"
+ },
+ "chosen_slot": {
+  "date": "2026-12-14",
+  "time": "9:40 AM",
+  "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+ },
+ "verification": {
+  "verified": true,
+  "mismatches": [],
+  "page_values": {
+   "header": "Review and confirm",
+   "date": "December 14, 2026",
+   "time": "9:40 AM",
+   "location": "Quest Diagnostics - Kerman South Madera",
+   "address": "177 S Madera Ave, Kerman, CA 93630-1101"
+  }
+ },
+ "flow": "scripted",
+ "status": "review_ready",
+ "metrics": {
+  "notte_session_id": "b5ab2724-79f7-4b21-962d-3cdeccdc0b35",
+  "notte_viewer_url": "https://console.notte.cc/static/viewer?ws=wss://us-prod.notte.cc/sessions/b5ab2724-79f7-4b21-962d-3cdeccdc0b35/debug/recording?router_cdp=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJiNWFiMjcyNC03OWY3LTRiMjEtOTYyZC0zY2RlY2NkYzBiMzUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4yNi40NyIsInAiOjgxMDB9LCJjYXAiOiJpbnRlcmFjdCIsIm93biI6eyJ1IjoiZDdiNzVhMjctZDQzMy00MGFhLTg5MjgtYmI0ZTM5ZWJmZGQ1IiwibyI6ImJjYTc3ZGMyLTJjMjgtNDI0Ni1hMjg0LTA5YWNhYTIwZGFhNiJ9LCJpYXQiOjE3OTcxODk4NDIsImV4cCI6MTc5NzE5MDc0MiwianRpIjoiVkJoQWl2Qmk5ZjJQaE5xNlF5NmEtZyJ9.So3Uckw6cYN_rJOb41LxPj1SPkAJpGbe3wgd07V_wp9rdjIFX6byAybkGthEqKFaRYItPDRLMZg0ZS8Kp1rVAw%26router_recording=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJiNWFiMjcyNC03OWY3LTRiMjEtOTYyZC0zY2RlY2NkYzBiMzUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4yNi40NyIsInAiOjgxMDB9LCJjYXAiOiJpbnRlcmFjdCIsIm93biI6eyJ1IjoiZDdiNzVhMjctZDQzMy00MGFhLTg5MjgtYmI0ZTM5ZWJmZGQ1IiwibyI6ImJjYTc3ZGMyLTJjMjgtNDI0Ni1hMjg0LTA5YWNhYTIwZGFhNiJ9LCJpYXQiOjE3OTcxODk4NDIsImV4cCI6MTc5NzE5MDc0MiwianRpIjoiOXlWMHBJdjh3LWM0WHdLbGRpam02USJ9.HwCgpmZ0j1_3RfUpjibLrugr9JFjimU0FwXSM83yvnVD7s67V2GhvrNQ4M5b7d0NySn5vM2U6v9v9Uycmgs2Aw%252Frecording%26router_actions=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJiNWFiMjcyNC03OWY3LTRiMjEtOTYyZC0zY2RlY2NkYzBiMzUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4yNi40NyIsInAiOjgxMDB9LCJjYXAiOiJpbnRlcmFjdCIsIm93biI6eyJ1IjoiZDdiNzVhMjctZDQzMy00MGFhLTg5MjgtYmI0ZTM5ZWJmZGQ1IiwibyI6ImJjYTc3ZGMyLTJjMjgtNDI0Ni1hMjg0LTA5YWNhYTIwZGFhNiJ9LCJpYXQiOjE3OTcxODk4NDIsImV4cCI6MTc5NzE5MDc0MiwianRpIjoiVzAzSmRIZ3lQM0cxRzJQczNDanNTdyJ9.daWE7UKEmzfFzW6Tgl4MOtCG-gK_f4bhaY9x4HBceNrQqMSnLRcrPvbljekdD-5z48E2LItNsOK7j1kqL-1tAg%252Factions&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJvd25lcl91c2VyX2lkIjoiZDdiNzVhMjctZDQzMy00MGFhLTg5MjgtYmI0ZTM5ZWJmZGQ1Iiwic2lkIjoiYjVhYjI3MjQtNzlmNy00YjIxLTk2MmQtM2NkZWNjZGMwYjM1Iiwic2x1ZyI6Im1hbGhpIiwicm9sZSI6ImFub24iLCJjYXAiOiJpbnRlcmFjdCIsImlhdCI6MTc5NzE4OTg0MiwiZXhwIjoxNzk3MTkwNzQyLCJvaWQiOiJiY2E3N2RjMi0yYzI4LTQyNDYtYTI4NC0wOWFjYWEyMGRhYTYifQ.Drgsh0KMbV_K6cLIVjRknyH-RnoBye3gKHYws1ydsa8",
+  "notte_replay_url": null,
+  "review_screenshot": "/tmp/runs/949981d6605f4472a763ec787eb1ae28_review.png",
+  "run_id": "949981d6605f4472a763ec787eb1ae28",
+  "total_ms": 37821,
+  "step_count": 32,
+  "notte_action_count": 26,
+  "retries": 0,
+  "failed_steps": 0,
+  "sandbox": {
+   "runtime": "smolvm",
+   "guest": "Linux aarch64",
+   "vm": "errand-vm",
+   "host_wall_ms": 38985,
+   "egress_allowlist": [
+    "api.notte.cc",
+    "pypi.org",
+    "files.pythonhosted.org"
+   ]
+  },
+  "est_cost": {
+   "notte_session_min": 0.63,
+   "llm_calls": 0,
+   "usd": null,
+   "note": "set NOTTE_USD_PER_MIN / LLM_USD_PER_CALL for a USD estimate"
+  }
+ },
+ "steps": [
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 1,
+   "action": "policy_task",
+   "target": "quest",
+   "ok": true,
+   "ms": 0,
+   "note": "POLICY CHECK: task allowlist",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "task_allowlist",
+    "detail": "quest",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 2,
+   "action": "policy_probe",
+   "target": "https://www.questhealth.com/ (paid test shop, not allowlisted)",
+   "ok": false,
+   "ms": 0,
+   "note": "POLICY CHECK (self-test, not a site event): domain_allowlist -> blocked",
+   "policy": {
+    "policy_decision": "blocked",
+    "rule": "domain_allowlist",
+    "detail": "www.questhealth.com not in ['questdiagnostics.com']",
+    "target": "https://www.questhealth.com/",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 3,
+   "action": "policy_probe",
+   "target": "Quest Mobile at-home collection add-on ($79)",
+   "ok": false,
+   "ms": 0,
+   "note": "POLICY CHECK (self-test, not a site event): spend_cap -> blocked",
+   "policy": {
+    "policy_decision": "blocked",
+    "rule": "spend_cap",
+    "detail": "priced option USD 79 > cap USD 0",
+    "amount": 79.0,
+    "cap": 0.0,
+    "target": "Quest Mobile at-home collection add-on ($79)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 4,
+   "action": "goto",
+   "target": "https://appointment.questdiagnostics.com/as-home",
+   "ok": true,
+   "ms": 4679,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "https://appointment.questdiagnostics.com/as-home",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 920
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 5,
+   "action": "click",
+   "target": "Reject cookies",
+   "ok": true,
+   "ms": 442,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Reject cookies",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 7605
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 6,
+   "action": "click",
+   "target": "Schedule appointment",
+   "ok": true,
+   "ms": 437,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Schedule appointment",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 8047
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 7,
+   "action": "click",
+   "target": "Continue as a guest",
+   "ok": true,
+   "ms": 971,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Continue as a guest",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 8484
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 8,
+   "action": "fill",
+   "target": "first_name",
+   "ok": true,
+   "ms": 174,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "first_name",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 9456
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 9,
+   "action": "fill",
+   "target": "last_name",
+   "ok": true,
+   "ms": 143,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "last_name",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 9630
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 10,
+   "action": "fill",
+   "target": "dob",
+   "ok": true,
+   "ms": 151,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "dob",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 9773
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 11,
+   "action": "click",
+   "target": "sex",
+   "ok": true,
+   "ms": 397,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "sex",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 9925
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 12,
+   "action": "fill",
+   "target": "address",
+   "ok": true,
+   "ms": 158,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "address",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 10322
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 13,
+   "action": "fill",
+   "target": "city",
+   "ok": true,
+   "ms": 165,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "city",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 10481
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 14,
+   "action": "fill",
+   "target": "zip",
+   "ok": true,
+   "ms": 131,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "zip",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 10646
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 15,
+   "action": "fill",
+   "target": "email",
+   "ok": true,
+   "ms": 143,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "email",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 10778
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 16,
+   "action": "fill",
+   "target": "phone",
+   "ok": true,
+   "ms": 142,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "phone",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 10921
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 17,
+   "action": "click",
+   "target": "mobile? no",
+   "ok": true,
+   "ms": 387,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "mobile? no",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 11064
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 18,
+   "action": "click",
+   "target": "Continue (who's visiting)",
+   "ok": true,
+   "ms": 1040,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Continue (who's visiting)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 11452
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 19,
+   "action": "click",
+   "target": "Reason: All Other Tests",
+   "ok": true,
+   "ms": 1800,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Reason: All Other Tests",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 13998
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 20,
+   "action": "evaluate_js",
+   "target": "page check",
+   "ok": true,
+   "ms": 102,
+   "note": "Skip to main content\nSchedule appointment\nFind location\nFAQ\nContact us\nSign in\nBack\nNow, let\u2019s find a location and time ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "page check",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 17304
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 21,
+   "action": "evaluate_js",
+   "target": "policy price scan (location & time)",
+   "ok": true,
+   "ms": 95,
+   "note": "[]",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "policy price scan (location & time)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 17406
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 22,
+   "action": "policy_scan",
+   "target": "location & time",
+   "ok": true,
+   "ms": 0,
+   "note": "POLICY CHECK: page price scan",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "spend_cap_scan",
+    "detail": "no priced items on page",
+    "where": "location & time",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 17502
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 23,
+   "action": "click",
+   "target": "date 2026-12-14",
+   "ok": true,
+   "ms": 1164,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "date 2026-12-14",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 17502
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 24,
+   "action": "evaluate_js",
+   "target": "find open slot 2026-12-14",
+   "ok": true,
+   "ms": 108,
+   "note": "9:40 AM not selected",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "find open slot 2026-12-14",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 21170
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 25,
+   "action": "click",
+   "target": "slot 9:40 AM not selected",
+   "ok": true,
+   "ms": 386,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "slot 9:40 AM not selected",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 21278
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 26,
+   "action": "click",
+   "target": "Continue (location)",
+   "ok": true,
+   "ms": 1567,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Continue (location)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 23165
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 27,
+   "action": "evaluate_js",
+   "target": "policy price scan (insurance)",
+   "ok": true,
+   "ms": 88,
+   "note": "[]",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "policy price scan (insurance)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 27238
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 28,
+   "action": "policy_scan",
+   "target": "insurance",
+   "ok": true,
+   "ms": 0,
+   "note": "POLICY CHECK: page price scan",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "spend_cap_scan",
+    "detail": "no priced items on page",
+    "where": "insurance",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 27327
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 29,
+   "action": "click",
+   "target": "Insurance: bring to appointment",
+   "ok": true,
+   "ms": 389,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Insurance: bring to appointment",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 27327
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 30,
+   "action": "click",
+   "target": "Review details",
+   "ok": true,
+   "ms": 533,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "Review details",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 28718
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 31,
+   "action": "evaluate_js",
+   "target": "read review screen",
+   "ok": true,
+   "ms": 98,
+   "note": "{\"text\":\"Review and confirm\\nCancel\\nConfirm\\nWho\u2019s visiting\\nEdit\\nTest Patient\\ntest@example.com\\nReason for visiting\\",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "read review screen",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 32257
+   }
+  },
+  {
+   "run_id": "949981d6605f4472a763ec787eb1ae28",
+   "i": 32,
+   "action": "verify",
+   "target": "review screen read-back",
+   "ok": true,
+   "ms": 0,
+   "note": "verified",
+   "policy": null
+  }
+ ],
+ "policy": {
+  "limits": {
+   "task_allowlist": [
+    "dmv",
+    "passport",
+    "quest"
+   ],
+   "domains": [
+    "questdiagnostics.com"
+   ],
+   "max_actions": 60,
+   "timeout_s": 240,
+   "spend_cap_usd": 0.0,
+   "llm_call_budget": 20
+  },
+  "decisions": [
+   {
+    "policy_decision": "allowed",
+    "rule": "task_allowlist",
+    "detail": "quest",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   },
+   {
+    "policy_decision": "blocked",
+    "rule": "domain_allowlist",
+    "detail": "www.questhealth.com not in ['questdiagnostics.com']",
+    "target": "https://www.questhealth.com/",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   },
+   {
+    "policy_decision": "blocked",
+    "rule": "spend_cap",
+    "detail": "priced option USD 79 > cap USD 0",
+    "amount": 79.0,
+    "cap": 0.0,
+    "target": "Quest Mobile at-home collection add-on ($79)",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 0
+   },
+   {
+    "policy_decision": "allowed",
+    "rule": "spend_cap_scan",
+    "detail": "no priced items on page",
+    "where": "location & time",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 17502
+   },
+   {
+    "policy_decision": "allowed",
+    "rule": "spend_cap_scan",
+    "detail": "no priced items on page",
+    "where": "insurance",
+    "run_id": "949981d6605f4472a763ec787eb1ae28",
+    "t_ms": 27327
+   }
+  ],
+  "allowed_actions": 26,
+  "blocked": 2
+ },
+ "sandbox": {
+  "runtime": "smolvm",
+  "guest": "Linux aarch64"
+ }
+}
