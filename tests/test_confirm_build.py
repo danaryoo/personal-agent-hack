@@ -146,6 +146,14 @@ class PlannerFixes(unittest.TestCase):
                       llm=llm_quest({"city": "Irvine", "date_window": "next week", "time_of_day": "morning"}))
         self.assertEqual(r["collected"]["zip"], "92618")
 
+    def test_model_extracted_zip_is_replaced_by_table_zip_but_stated_zip_wins(self):
+        r = plan_turn(["blood test next week morning in Irvine"], language="en", demo=True,
+                      llm=llm_quest({"city": "Irvine", "zip": "92602", "date_window": "next week", "time_of_day": "morning"}))
+        self.assertEqual(r["collected"]["zip"], "92618")
+        r = plan_turn(["blood test next week morning in Irvine 92602"], language="en", demo=True,
+                      llm=llm_quest({"city": "Irvine", "zip": "92602", "date_window": "next week", "time_of_day": "morning"}))
+        self.assertEqual(r["collected"]["zip"], "92602")
+
     def test_model_zip_used_for_unknown_city(self):
         loc = lambda place: {"city": "Barstow", "zip": "92311", "sure": True}
         r = plan_turn(["blood test next week morning in Barstow"], language="en", demo=True, locate=loc,
