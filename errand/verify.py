@@ -15,7 +15,8 @@ def read_page(text: str) -> dict:
     addr = ""
     if loc:
         i = lines.index(loc)
-        addr = ", ".join(lines[i + 1:i + 3])
+        j = next((k for k in range(i + 1, len(lines)) if DATE_RE.search(lines[k])), i + 3)   # address = every line up to the date line
+        addr = ", ".join(l for l in lines[i + 1:j] if l != "Edit")
     return {"header": "Review and confirm" if "Review and confirm" in text else "",
             "date": d.group(0) if d else "", "time": t.group(1) if t else "", "location": loc, "address": addr}
 

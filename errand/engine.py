@@ -238,6 +238,8 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     plan = plan or preferences.pop("plan", None)
     patient = _patient_from_plan({**FAKE_PATIENT, **(patient or {})}, plan)
     prefs = parse_preferences(task, preferences)
+    if os.getenv("ERRAND_ALLOW_CONFIRM") == "1":
+        prefs["keep_open"] = True          # leave the review session open so the user's yes can book it (rides through to the sandbox)
     if sandbox == "smolvm" and not stub:
         return _run_in_smolvm(task, patient, language, playbook, {**prefs, **({"plan": plan} if plan else {})}, run_id)
     task_type = (plan or {}).get("task_type") or P.classify_task(task) or "unknown"
@@ -277,9 +279,24 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     return out
 
 
-def confirm_errand(session_ref: str) -> dict:
+def confirm_errand(session_ref: str, run_id: str | None = None, task_type: str = "quest") -> dict:
+    """Gate 2. The caller (api_confirm) has already checked: explicit yes + verified review_ready. Here: env switch, then book."""
     if os.getenv("ERRAND_ALLOW_CONFIRM") != "1":
         return {"status": "review_ready", "confirmed": False,
                 "note": "confirm disabled (ERRAND_ALLOW_CONFIRM=1 only with Harry's explicit OK)",
                 "session_ref": session_ref}
-    return {"status": "failed", "confirmed": False, "note": "confirm not implemented yet", "session_ref": session_ref}
+    if os.getenv("ERRAND_STUB") == "1":
+        return {"status": "confirmed", "confirmed": True, "stub": True, "confirmation_number": "STUB-0000",
+                "note": "Booked (stub, nothing was really booked).", "session_ref": session_ref}
+    if task_type != "quest":
+        return {"status": "failed", "confirmed": False, "note": f"confirm is only implemented for the Quest flow, not {task_type!r}",
+                "session_ref": session_ref}
+    from .quest import confirm_quest
+    res = confirm_quest(session_ref, run_id or session_ref)
+    if res.get("confirmed"):
+        n = res.get("confirmation_number")
+        res["note"] = "Booked and confirmed." + (f" Confirmation number {n}." if n else "")
+    else:
+        res["note"] = res.get("error") or "I could not confirm that the booking went through."
+    res["session_ref"] = session_ref
+    return res

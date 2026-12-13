@@ -516,7 +516,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if UNSAFE_RE.search(last):
         out.update(intent="unsafe", task_type=None, refused="unsafe", say=loc(UNSAFE)); return out
     if ready_before and task_type and (YES.search(last) or YES_INTL.search(last)) and len(last.split()) <= 4:
-        out.update(intent="confirm", ready=True, say="")
+        out.update(intent="confirm", ready=True,
+                   say=loc({"en": "Okay, I'm starting now. I'll check with you before anything is final."}))
     ex = None
     unsafe_by_model = False
     run_safety = safety is not None and last and not re.fullmatch(r"[\d\s().+-]+|\S+@\S+", last.strip())
@@ -606,6 +607,13 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                 vals.pop(asked)
     if tt == "quest" and vals.get("zip") and not re.fullmatch(r"\d{5}", str(vals["zip"])):
         vals.setdefault("city", vals.pop("zip"))      # Quest needs a 5-digit ZIP; a city name goes to city
+    def _table_zip():       # a city we know gets its central ZIP from the table, not whatever ZIP the model happens to pick
+        cc = str(vals.get("city") or "").strip().lower()
+        if cc in AREA and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
+            vals["zip"] = AREA[cc][1]
+            out["zip_source"] = "table"
+    if demo and tt in ("quest", "dmv", "passport"):
+        _table_zip()
     if demo and tt in ("quest", "dmv", "passport") and locate is not None:
         z5 = re.fullmatch(r"\d{5}", str(vals.get("zip") or ""))
         c = str(vals.get("city") or "")
@@ -618,6 +626,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                     if loc_r.get("zip") and not z5:
                         vals["zip"] = str(loc_r["zip"]).strip()
                     out["located_by"] = "model"
+                    if not z5 and str(vals.get("city", "")).strip().lower() in AREA:
+                        vals.pop("zip", None); _table_zip()       # the table's central ZIP beats the model's pick
             except Exception as e:  # noqa: BLE001
                 out["locate_error"] = type(e).__name__ + ": " + str(e)[:100]
     if tt == "generic" and required_prev and tt == task_type:

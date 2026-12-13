@@ -193,7 +193,7 @@ def _llm_safety(text: str, recent=None) -> dict:
 
 LOCATE_SYS = ("The user gave a US city name (any language or script) or a 5-digit ZIP code, for an appointment in the United States "
               "(most likely California). Return the city in plain English letters and one central 5-digit ZIP of that city (or the city that "
-              "the given ZIP belongs to). Set sure=false if you are not confident; never guess.")
+              "the given ZIP belongs to). Prefer the ZIP of the city's central or best-known area (Irvine: 92618, not 92602). Set sure=false if you are not confident; never guess.")
 
 
 def _llm_locate(place: str) -> dict:
@@ -377,7 +377,13 @@ def api_confirm(body: ConfirmIn):
     if r.get("status") != "review_ready" or not (r.get("verification") or {}).get("verified"):
         return JSONResponse(status_code=409, content={"confirmed": False,
                             "reason": f"run status is {r.get('status')!r} / verified={(r.get('verification') or {}).get('verified')}; needs verified review_ready"})
-    return confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)
+    if (r.get("task_type") or "quest") != "quest":
+        return JSONResponse(status_code=409, content={"confirmed": False, "reason": "booking is only wired for the Quest flow; stopping at review"})
+    res = confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)     # traced wrapper takes one arg
+    if res.get("confirmed"):
+        r["status"] = "confirmed"
+        r["confirmation"] = {k: res.get(k) for k in ("confirmation_number", "links")}
+    return res
 
 from fastapi import File, Form, UploadFile
 from fastapi.responses import Response
