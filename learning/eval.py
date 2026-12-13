@@ -22,6 +22,17 @@ CASES = [
 NOTTE_SESSION_USD_PER_HR = 0.01   # notte.cc/pricing (Dec 2026); residential proxies (10 USD/GB) are NOT measured here
 
 
+def _clean(o):
+    """Drop presigned S3 query strings (temporary credentials) from replay/viewer URLs before saving."""
+    if isinstance(o, dict):
+        return {k: _clean(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_clean(v) for v in o]
+    if isinstance(o, str) and o.startswith("http") and ("X-Amz-" in o or "token=" in o.lower()):
+        return o.split("?")[0] + "?<presigned query removed>"
+    return o
+
+
 def _summ(case, label, r) -> dict:
     m = r.get("metrics") or {}
     mins = (m.get("est_cost") or {}).get("notte_session_min") or round((m.get("total_ms") or 0) / 60000, 2)
@@ -52,7 +63,7 @@ def run_case(case, label, stub=False):
     os.makedirs(RUN_DIR, exist_ok=True)
     s = _summ(case, label, r)
     fn = ("stub_" if stub else "") + label + "_" + case["id"] + "_" + r["run_id"][:8] + ".json"
-    json.dump({**r, "_summary": s}, open(os.path.join(RUN_DIR, fn), "w"), indent=1, default=str)
+    json.dump(_clean({**r, "_summary": s}), open(os.path.join(RUN_DIR, fn), "w"), indent=1, default=str)
     print(json.dumps({k: s[k] for k in ("case", "run", "status", "verified", "step_count", "total_ms", "retries", "failed_steps", "trace_url")}), flush=True)
     return s
 

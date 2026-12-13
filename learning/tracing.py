@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 _INIT = False
 _CUR: contextvars.ContextVar[dict | None] = contextvars.ContextVar("errand_trace", default=None)
 _HOOKED = False
+NOTTE_SESSION_USD_PER_HR = 0.01
 
 
 def _cfg() -> dict:
@@ -122,7 +123,7 @@ def _step_span(rec: dict, start_ns: int | None = None, end_ns: int | None = None
     end = end_ns or time.time_ns()
     start = start_ns or end - int(rec.get("ms") or 0) * 1_000_000
     pol = rec.get("policy") or {}
-    span(f"notte.{rec.get('action')}", "tool",
+    span(f"notte.{rec.get('action')} {str(rec.get('target') or '')[:48]}".strip(), "tool",
          input={"i": rec.get("i"), "action": rec.get("action"), "target": rec.get("target")},
          output={"ok": rec.get("ok"), "note": rec.get("note"), "ms": rec.get("ms")},
          metadata={"run_id": rec.get("run_id"), "policy_decision": pol.get("policy_decision"),
@@ -236,11 +237,14 @@ def traced_run_errand(task: str, patient: dict, language: str, playbook: dict | 
                  output={"awaiting_user_yes": r.get("status") == "review_ready",
                          "confirm_clicked": False, "chosen_slot": r.get("chosen_slot")})
             m = r.get("metrics", {})
-            c = m.get("est_cost") or {}
+            c = dict(m.get("est_cost") or {})
+            mins = c.get("notte_session_min") or round((m.get("total_ms") or 0) / 60000, 2)
+            c.setdefault("usd_notte_session_est", round(mins / 60 * NOTTE_SESSION_USD_PER_HR, 5))
+            c.setdefault("pricing_note", "Notte sessions 0.01 USD/hr (notte.cc/pricing); proxy GB + LLM tokens not metered here")
             span("cost", "span", output={"est_cost": c, "notte_session_id": m.get("notte_session_id"),
                                           "spend_cap_usd": (r.get("policy") or {}).get("limits", {}).get("spend_cap_usd"),
                                           "money_spent_usd": 0},
-                 cost_usd=c.get("usd") if isinstance(c.get("usd"), (int, float)) else None)
+                 cost_usd=c.get("usd") if isinstance(c.get("usd"), (int, float)) else c.get("usd_notte_session_est"))
             tid = get_current_trace_id()
             r["trace"] = {"trace_id": tid, "url": trace_url(tid), "run_id": run_id}
             update_current_span(output={"status": r.get("status"), "chosen_slot": r.get("chosen_slot"),
