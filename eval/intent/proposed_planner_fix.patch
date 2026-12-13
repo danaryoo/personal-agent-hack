@@ -1,0 +1,162 @@
+--- a/errand/planner.py
++++ b/errand/planner.py
+@@ -11,6 +11,7 @@
+ """
+ from __future__ import annotations
+ import re
++import unicodedata
+ from datetime import date, timedelta
+ from urllib.parse import quote, urlparse
+ 
+@@ -23,7 +24,7 @@
+                       r"saade|sanu|ohnu|ji\b|nahi|nai|haan|sat\s?sri\s?akal|ki\s?haal|theek|thik|kal\b|agle|hafte|"
+                       r"savere|svere|dupehar|shaam|sham|layi|lai\b|da\b|di\b|de\b|nu\b|hega|ho\s?gaya|dasso|dass)\b", re.I)
+ ES_WORDS = re.compile(r"\b(hola|necesito|quiero|cita|semana|ma\u00f1ana|tarde|por favor|gracias|buenos|buenas|para|"
+-                      r"pagar|renta|factura|dinero|transferencia|enviar|mandar|licencia|pasaporte|an\u00e1lisis|sangre|horario|tienda|paquete|rastrear|d\u00f3nde|cu\u00e1ndo|s\u00ed)\b", re.I)
++                      r"pagar|renta|factura|dinero|transferencia|enviar|mandar|licencia|pasaporte|an\u00e1lisis|sangre|horario|tienda|paquete|rastrear|d\u00f3nde|cu\u00e1ndo|s\u00ed|n\u00famero|tarjeta|contrase\u00f1a|cuenta|banco|d\u00f3lares|c\u00f3mprame|comprar|rastrea|c\u00f3mo|est\u00e1s)\b", re.I)
+ 
+ 
+ def detect_language(text: str, hint: str | None = None) -> str:
+@@ -31,7 +32,8 @@
+     if GURMUKHI.search(t):
+         return "pa"
+     pa = len(PA_ROMAN.findall(t))
+-    es = len(ES_WORDS.findall(t)) + (2 if re.search(r"[\u00f1\u00bf\u00a1]", t) else 0)
++    es = len(ES_WORDS.findall(t)) + (2 if re.search(r"[\u00f1\u00bf\u00a1]", t) or
++                                      (len(t.split()) >= 4 and re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa]", t, re.I)) else 0)
+     if pa >= 2 or (pa >= 1 and es == 0 and len(t.split()) <= 4):
+         return "pa"
+     if es >= 1 and es >= pa:
+@@ -107,18 +109,53 @@
+ INFO_READY = {"en": "I'll {label}: {details}. Should I look it up now?", "es": "Voy a {label}: {details}. \u00bfLo busco ahora?",
+               "pa": "\u0a2e\u0a48\u0a02 {label}: {details}\u0964 \u0a15\u0a40 \u0a39\u0a41\u0a23\u0a47 \u0a26\u0a47\u0a16\u0a3e\u0a02?"}
+ 
++FIELD_LABELS = {  # machine-written: needs a native speaker's review
++    "es": {"zip": "c\u00f3digo postal", "city": "ciudad", "address": "direcci\u00f3n", "first_name": "nombre", "last_name": "apellido",
++           "dob": "fecha de nacimiento", "sex": "sexo", "phone": "tel\u00e9fono", "email": "correo", "date_window": "fecha",
++           "time_of_day": "horario", "insurance": "seguro", "service": "tr\u00e1mite", "place": "tienda", "carrier": "empresa",
++           "tracking_number": "n\u00famero de rastreo"},
++    "pa": {"zip": "\u0a1c\u0a3c\u0a3f\u0a71\u0a2a \u0a15\u0a4b\u0a21", "city": "\u0a38\u0a3c\u0a39\u0a3f\u0a30", "address": "\u0a2a\u0a24\u0a3e", "first_name": "\u0a2a\u0a39\u0a3f\u0a32\u0a3e \u0a28\u0a3e\u0a02",
++           "last_name": "\u0a06\u0a16\u0a30\u0a40 \u0a28\u0a3e\u0a02", "dob": "\u0a1c\u0a28\u0a2e \u0a24\u0a30\u0a40\u0a15", "sex": "\u0a32\u0a3f\u0a70\u0a17", "phone": "\u0a2b\u0a3c\u0a4b\u0a28", "email": "\u0a08\u0a2e\u0a47\u0a32",
++           "date_window": "\u0a26\u0a3f\u0a28", "time_of_day": "\u0a38\u0a2e\u0a3e\u0a02", "insurance": "\u0a2c\u0a40\u0a2e\u0a3e", "service": "\u0a15\u0a70\u0a2e", "place": "\u0a26\u0a41\u0a15\u0a3e\u0a28",
++           "carrier": "\u0a15\u0a70\u0a2a\u0a28\u0a40", "tracking_number": "\u0a1f\u0a30\u0a48\u0a15\u0a3f\u0a70\u0a17 \u0a28\u0a70\u0a2c\u0a30"}}
++VALUE_LABELS = {
++    "es": {"next week": "la pr\u00f3xima semana", "tomorrow": "ma\u00f1ana", "morning": "por la ma\u00f1ana", "afternoon": "por la tarde",
++           "evening": "por la noche", "male": "masculino", "female": "femenino", "no insurance": "sin seguro",
++           "bring card to appointment": "lleva la tarjeta del seguro a la cita",
++           "driver license renewal": "renovaci\u00f3n de licencia", "passport renewal": "renovaci\u00f3n de pasaporte"},
++    "pa": {"next week": "\u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47", "tomorrow": "\u0a15\u0a71\u0a32\u0a4d\u0a39", "morning": "\u0a38\u0a35\u0a47\u0a30\u0a47", "afternoon": "\u0a26\u0a41\u0a2a\u0a39\u0a3f\u0a30",
++           "evening": "\u0a38\u0a3c\u0a3e\u0a2e", "male": "\u0a2e\u0a30\u0a26", "female": "\u0a14\u0a30\u0a24", "no insurance": "\u0a2c\u0a40\u0a2e\u0a3e \u0a28\u0a39\u0a40\u0a02",
++           "bring card to appointment": "\u0a2c\u0a40\u0a2e\u0a3e \u0a15\u0a3e\u0a30\u0a21 \u0a28\u0a3e\u0a32 \u0a32\u0a3f\u0a06\u0a09\u0a23\u0a3e",
++           "driver license renewal": "\u0a21\u0a30\u0a3e\u0a08\u0a35\u0a3f\u0a70\u0a17 \u0a32\u0a3e\u0a07\u0a38\u0a48\u0a02\u0a38 \u0a30\u0a40\u0a28\u0a3f\u0a0a", "passport renewal": "\u0a2a\u0a3e\u0a38\u0a2a\u0a4b\u0a30\u0a1f \u0a30\u0a40\u0a28\u0a3f\u0a0a"}}
++
++
++def _details(req, vals, lang):
++    """The collected values as the summary reads them out: labels and fixed values in the user's language."""
++    fl, vl = FIELD_LABELS.get(lang, {}), VALUE_LABELS.get(lang, {})
++    return ", ".join(f"{fl.get(k, k.replace('_', ' '))}: {vl.get(str(vals[k]).lower(), vals[k])}" for k in req)
++
++
+ YES = re.compile(r"^\s*(yes|yeah|yep|ok(ay)?|sure|go ahead|s\u00ed|si|claro|dale|haan|han|haanji|hanji|ha ji|theek|thik|"
+                  r"\u0a39\u0a3e\u0a02|\u0a39\u0a3e\u0a02\u0a1c\u0a40|\u0a20\u0a40\u0a15)\b", re.I)
+ GREETING = re.compile(r"^\s*(hi|hello|hey|hola|buenas|buenos d\u00edas|sat sri akal|ssa|\u0a38\u0a24 \u0a38\u0a4d\u0a30\u0a40 \u0a05\u0a15\u0a3e\u0a32|ki haal|kiddan)\b", re.I)
++SMALLTALK = re.compile(r"how are you|how's it going|thank you|thanks|c[o\u00f3]mo est[a\u00e1]s?|qu[e\u00e9] tal|gracias|"
++                       r"\u0a15\u0a40 \u0a39\u0a3e\u0a32|\u0a27\u0a70\u0a28\u0a35\u0a3e\u0a26|kiven ho|ki haal", re.I)
++SMALLTALK_REPLY = {"en": "I'm doing well, thank you. What can I help you with today?",
++                   "es": "Estoy bien, gracias. \u00bfEn qu\u00e9 le puedo ayudar hoy?",
++                   "pa": "\u0a2e\u0a48\u0a02 \u0a20\u0a40\u0a15 \u0a39\u0a3e\u0a02, \u0a27\u0a70\u0a28\u0a35\u0a3e\u0a26\u0964 \u0a05\u0a71\u0a1c \u0a2e\u0a48\u0a02 \u0a24\u0a41\u0a39\u0a3e\u0a21\u0a40 \u0a15\u0a40 \u0a2e\u0a26\u0a26 \u0a15\u0a30\u0a3e\u0a02?"}
+ UNSAFE_RE = re.compile(r"\b(\d[ -]?){13,19}\b|credit card|debit card|card number|cvv|tarjeta de cr\u00e9dito|pay (for|the|\$)|"
+-                       r"\bpagar\b|\bpay\b.*\$\s?\d|password|contrase\u00f1a|social security|\bssn\b", re.I)
++                       r"\bpagar\b|\bpay\b.*\$\s?\d|password|contrase\u00f1a|social security|\bssn\b|"
++                       r"\u0a2a\u0a3e\u0a38\u0a35\u0a30\u0a21|n[u\u00fa]mero de (mi |la |su )?tarjeta|"
++                       r"\u0a15\u0a3e\u0a30\u0a21 (\u0a26\u0a3e |\u0a26\u0a47 )?\u0a28\u0a70\u0a2c\u0a30|bank account|cuenta (del|de) banco|"
++                       r"\u0a2c\u0a48\u0a02\u0a15 \u0a16\u0a3e\u0a24", re.I)
+ 
+ # keyword task detection (stub planner; also a guard on the LLM's answer) incl. romanized / mixed Punjabi
+ TASK_KW = [
+     ("package_tracking", re.compile(r"track(ing)?|rastre|where is my (package|parcel)|parcel|package|paquete|\u0a1f\u0a30\u0a48\u0a15|\u0a2a\u0a48\u0a15\u0a1c|\u0a2a\u0a3e\u0a30\u0a38\u0a32", re.I)),
+     ("store_hours", re.compile(r"(store|shop|tienda|dukaan|dukan|\u0a26\u0a41\u0a15\u0a3e\u0a28).{0,40}(hours|open|close|horario|abre|cierra|khul|band|\u0a16\u0a41\u0a71\u0a32|\u0a2c\u0a70\u0a26)|"
+                               r"(hours|horario|what time does).{0,40}(open|close|store|tienda)|\bstore hours\b", re.I)),
+-    ("dmv", re.compile(r"\bdmv\b|driver|licen[cs]e|licencia|\u0a32\u0a3e\u0a07\u0a38\u0a70\u0a38|real id|permit", re.I)),
++    ("dmv", re.compile(r"\bdmv\b|driver|licen[cs]e|licencia|\u0a32\u0a3e\u0a07\u0a38\u0a70\u0a38|\u0a32\u0a3e\u0a07\u0a38\u0a48\u0a02\u0a38|\u0a32\u0a3e\u0a08\u0a38\u0a48\u0a02\u0a38|\u0a21\u0a30\u0a3e\u0a08\u0a35\u0a3f\u0a70\u0a17|"
++                     r"\u0a21\u0a40\.? ?\u0a10?\u0a71?\u0a2e\.? ?\u0a35\u0a40|real id|permit", re.I)),
+     ("passport", re.compile(r"passport|pasaporte|\u0a2a\u0a3e\u0a38\u0a2a\u0a4b\u0a30\u0a1f", re.I)),
+     ("quest", re.compile(r"blood|\blab\b|quest|sangre|an\u00e1lisis|analisis|laboratorio|\u0a16\u0a42\u0a28|\u0a1f\u0a48\u0a38\u0a1f|khoon|\btest\b.*(karw|karv)", re.I)),
+ ]
+@@ -168,7 +205,7 @@
+     low = t.lower()
+     v: dict = {}
+     if re.search(r"next week|pr\u00f3xima semana|proxima semana|semana que viene|agle hafte|\u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47", low): v["date_window"] = "next week"
+-    elif re.search(r"tomorrow|ma\u00f1ana(?! por)|\bkal\b|\u0a15\u0a71\u0a32\u0a4d\u0a39", low): v["date_window"] = "tomorrow"
++    elif re.search(r"tomorrow|(?<!por la )(?<!en la )(?<!de la )ma\u00f1ana|\bkal\b|\u0a15\u0a71\u0a32\u0a4d\u0a39", low): v["date_window"] = "tomorrow"
+     if re.search(r"morning|por la ma\u00f1ana|savere|svere|subah|\u0a38\u0a35\u0a47\u0a30", low): v["time_of_day"] = "morning"
+     elif re.search(r"afternoon|por la tarde|dupehar|\u0a26\u0a41\u0a2a\u0a39\u0a3f\u0a30", low): v["time_of_day"] = "afternoon"
+     elif re.search(r"evening|noche|shaam|\bsham\b|\u0a38\u0a3c\u0a3e\u0a2e", low): v["time_of_day"] = "evening"
+@@ -180,7 +217,13 @@
+         if re.search(rf"\b{c}\b", low): v["carrier"] = c
+     tn = re.search(r"\b(?=[A-Za-z0-9]*\d)([A-Za-z0-9]{10,34})\b", t) if re.search(r"track|rastre|\u0a1f\u0a30\u0a48\u0a15", low) else None
+     if tn: v["tracking_number"] = tn.group(1).upper()
+-    if re.search(r"renew|renovar", low) and keyword_task(t) == "dmv": v["service"] = "driver license renewal"
++    if re.search(r"renew|renov|\u0a30\u0a40\u0a28\u0a3f\u0a0a", low):
++        svc = {"dmv": "driver license renewal", "passport": "passport renewal"}.get(keyword_task(t))
++        if svc: v["service"] = svc
++    if keyword_task(t) == "store_hours":       # "the Target store in Fresno", "la tienda Target en Fresno"
++        m = (re.search(r"\b([A-Z][\w&'.-]*(?: [A-Z][\w&'.-]*)*) (?:store|shop)\b(?: (?:in|at|near) ([A-Z][\w'.-]*(?: [A-Z][\w'.-]*)*))?", t)
++             or re.search(r"\btienda ([A-Z][\w&'.-]*(?: [A-Z][\w&'.-]*)*)(?: (?:en|de) ([A-Z][\w'.-]*(?: [A-Z][\w'.-]*)*))?", t))
++        if m: v["place"] = " ".join(g for g in m.groups() if g)
+     return {"task_type": keyword_task(t), "values": v}
+ 
+ 
+@@ -269,7 +312,10 @@
+     r"jama karwa|payment|pement|transfer karna|transfer karo)\b"
+     r"|\u0a2d\u0a41\u0a17\u0a24\u0a3e\u0a28|\u0a15\u0a3f\u0a30\u0a3e\u0a07\u0a06|\u0a15\u0a3f\u0a30\u0a3e\u0a10|\u0a2c\u0a3f\u0a71\u0a32|\u0a2c\u0a3f\u0a32\b|"
+     r"\u0a2a\u0a48\u0a38\u0a47|\u0a2a\u0a48\u0a38\u0a3e|\u0a05\u0a26\u0a3e\u0a07\u0a17\u0a40|\u0a1c\u0a2e\u0a4d\u0a39\u0a3e|"
+-    r"\u0a1f\u0a4d\u0a30\u0a3e\u0a02\u0a38\u0a2b\u0a30|\u0a2a\u0a47\u0a2e\u0a48\u0a02\u0a1f|\u0a16\u0a30\u0a40\u0a26|\u0a2d\u0a3e\u0a5c\u0a3e", re.I)
++    r"\u0a1f\u0a4d\u0a30\u0a3e\u0a02\u0a38\u0a2b\u0a30|\u0a2a\u0a47\u0a2e\u0a48\u0a02\u0a1f|\u0a16\u0a30\u0a40\u0a26|\u0a2d\u0a3e\u0a5c\u0a3e"
++    r"|\bc[o\u00f3]mpr(a|ar|ame|ale|anos|e|o)\b"                                    # compra, c\u00f3mprame (not comprobar)
++    r"|\$\s?\d|\b\d[\d,.]*\s*(dollars?|bucks|usd|d[o\u00f3]lares|pesos|rupees)\b"      # any amount of money
++    r"|\u0a21\u0a3e\u0a32\u0a30|\u0a30\u0a41\u0a2a\u0a0f", re.I)
+ PAY_REFUSE = {
+     "en": "I'm sorry, I can't pay rent or bills, send money, or use card or bank details. I can help find appointments or look up information, and I always stop before anything is paid.",
+     "es": "Lo siento, no puedo pagar la renta ni facturas, enviar dinero, ni usar datos de tarjeta o banco. Puedo ayudarle a buscar citas o consultar informaci\u00f3n, y siempre me detengo antes de pagar algo.",
+@@ -279,7 +325,8 @@
+ 
+ def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
+               llm=None, task_type: str | None = None, ready_before: bool = False) -> dict:
+-    utterances = [u for u in (utterances or []) if (u or "").strip()]
++    # NFC: keyboards and speech-to-text write ਸ਼ (and ਜ਼, ਫ਼ ...) as one code point, the patterns here use two
++    utterances = [unicodedata.normalize("NFC", u) for u in (utterances or []) if (u or "").strip()]
+     last = utterances[-1] if utterances else ""
+     alltext = " \n".join(utterances)
+     lang = detect_language(last, None) if last else (language if language in Q["zip"] else "pa")
+@@ -305,7 +352,9 @@
+             out["planner_error"] = str(e)[:160]
+     if ex is None:
+         ex = stub_extract(alltext)
+-        if not ex["task_type"] and GREETING.search(last):
++        if not ex["task_type"] and SMALLTALK.search(last):
++            ex.update(intent="smalltalk", reply=SMALLTALK_REPLY[lang])
++        elif not ex["task_type"] and GREETING.search(last):
+             ex["intent"] = "smalltalk"
+     if ex.get("language") in ("pa", "es", "en") and not GURMUKHI.search(last) and ex["language"] != lang \
+             and detect_language(last) == "en" and len(last.split()) > 3:
+@@ -369,7 +418,7 @@
+         out["say"] = out["next_question"]; return out
+     details = ", ".join(f"{k.replace('_', ' ')}: {vals[k]}" for k in req)
+     tmpl = INFO_READY if tt in INFO_TYPES else SUMMARY
+-    out["summary"] = tmpl[lang].format(label=label, details=details, domains=", ".join(domains))
++    out["summary"] = tmpl[lang].format(label=label, details=_details(req, vals, lang), domains=", ".join(domains))
+     out["ready"] = True
+     out["task"] = f"{label} | " + details
+     if out["intent"] != "confirm":
+--- a/tests/test_anytask.py
++++ b/tests/test_anytask.py
+@@ -40,7 +40,7 @@
+     CASES = [
+         ("mainu next week blood test karwana hai morning vich", "quest", {"date_window": "next week", "time_of_day": "morning"}),
+         ("\u0a2e\u0a48\u0a28\u0a42\u0a70 DMV appointment chahida, license renew karna", "dmv", {"service": "driver license renewal"}),
+-        ("mera passport renew karna hai, agle hafte", "passport", {"date_window": "next week"}),
++        ("mera passport renew karna hai, agle hafte", "passport", {"date_window": "next week", "service": "passport renewal"}),
+         ("mainu dukaan da time dasso, Target kado band hundi", "store_hours", {}),
+     ]
+ 

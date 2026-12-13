@@ -1,134 +1,72 @@
-# Proposed fix: say the errand, the date and the time in the user's language
+# Suggested planner fixes (not applied)
 
-One change, written as a patch for you to apply. Nothing in `app/` or `errand/` has been edited.
-
-## What it fixes
-
-The most common failure in the baseline eval (13 of 18 cases, every Spanish and Punjabi one): when the
-keyword fallback answers, the reply is a Spanish or Punjabi sentence with English values dropped into it.
-
-| | Reply the user hears |
-|---|---|
-| es-01 before | Quiere que le haga una cita: Quest bloodwork appointment next week (morning). Me detendré antes de confirmar y le preguntaré. |
-| es-01 after | Quiere que le haga una cita: análisis de sangre en Quest la próxima semana (por la mañana). Me detendré antes de confirmar y le preguntaré. |
-| pa-01 before | ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Quest bloodwork appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ next week (morning)। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ। |
-| pa-01 after | ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ ਅਗਲੇ ਹਫ਼ਤੇ (ਸਵੇਰੇ)। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ। |
-
-The restatement is where the user checks what the agent understood before it acts. For someone who does
-not read English, the part that says what will be booked and when was the part in English.
-
-## Where the change goes
-
-The failing lines are the keyword fallback at the end of `api_plan` in `app/server.py` (lines 130-139 on
-this branch, 133-142 on `main` at `b2b8ada`), so the patch is to `app/server.py`. The task brief expected
-a patch to `errand/`; the data pointed here instead, and `errand/` needs no change for this fix.
-
-This path runs when `OPENAI_API_KEY` is missing or the OpenAI call fails. When gpt-4o-mini answers, it
-writes its own reply and these lines are not reached.
-
-## The patch
-
-```diff
---- a/app/server.py
-+++ b/app/server.py
-@@ -40,6 +40,16 @@
-     "es": "Quiere que le haga una cita: {label} {when}{tod}. Me detendr\u00e9 antes de confirmar y le preguntar\u00e9.",
-     "pa": "\u0a24\u0a41\u0a38\u0a40\u0a02 \u0a1a\u0a3e\u0a39\u0a41\u0a70\u0a26\u0a47 \u0a39\u0a4b \u0a15\u0a3f \u0a2e\u0a48\u0a02 {label} \u0a26\u0a40 \u0a05\u0a2a\u0a3e\u0a07\u0a70\u0a1f\u0a2e\u0a48\u0a02\u0a1f \u0a2c\u0a41\u0a71\u0a15 \u0a15\u0a30\u0a3e\u0a02 {when}{tod}\u0964 \u0a2a\u0a71\u0a15\u0a3e \u0a15\u0a30\u0a28 \u0a24\u0a4b\u0a02 \u0a2a\u0a39\u0a3f\u0a32\u0a3e\u0a02 \u0a2e\u0a48\u0a02 \u0a24\u0a41\u0a39\u0a3e\u0a28\u0a42\u0a70 \u0a2a\u0a41\u0a71\u0a1b\u0a3e\u0a02\u0a17\u0a3e\u0964",
- }
-+# Slot values for RESTATE in the user's language. English is not listed: it keeps the policy labels.
-+SLOT_TEXT = {
-+    "es": {"task": {"quest": "análisis de sangre en Quest", "dmv": "DMV de California",
-+                    "passport": "trámite de pasaporte", None: "trámite"},
-+           "when": {"next week": "la próxima semana", "tomorrow": "mañana", None: "pronto"},
-+           "tod": {"morning": "por la mañana", "afternoon": "por la tarde", "evening": "por la noche"}},
-+    "pa": {"task": {"quest": "ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ", "dmv": "ਡੀ.ਐੱਮ.ਵੀ.", "passport": "ਪਾਸਪੋਰਟ", None: "ਕੰਮ"},
-+           "when": {"next week": "ਅਗਲੇ ਹਫ਼ਤੇ", "tomorrow": "ਕੱਲ੍ਹ", None: "ਜਲਦੀ"},
-+           "tod": {"morning": "ਸਵੇਰੇ", "afternoon": "ਦੁਪਹਿਰ ਨੂੰ", "evening": "ਸ਼ਾਮ ਨੂੰ"}},
-+}
- 
- 
- class PlanIn(BaseModel):
-@@ -133,6 +143,12 @@
-     when = {"next week": "next week", "tomorrow": "tomorrow"}.get(prefs["date_window"] or "", "soon")
-     tod = f" ({prefs['time_of_day']})" if prefs["time_of_day"] else ""
-     lang = body.language if body.language in RESTATE else "en"
-+    words = SLOT_TEXT.get(lang)
-+    if words:   # es / pa: say the errand, the date and the time of day in the user's language
-+        label = words["task"].get(tt, words["task"][None])
-+        when = words["when"].get(prefs["date_window"], words["when"][None])
-+        if prefs["time_of_day"]:
-+            tod = f" ({words['tod'].get(prefs['time_of_day'], prefs['time_of_day'])})"
-     return {"restatement": RESTATE[lang].format(label=label, when=when, tod=tod),
-             "fields": {"task_type": tt, "task": body.transcript, "language": body.language, "preferences": prefs,
-                        "allowed": tt in ALLOWED_TASKS},
-```
-
-The sentence templates in `RESTATE` are untouched. Only the three values put into them change, and only
-for Spanish and Punjabi.
-
-## Apply and check
-
-Dry run, then apply (both read the patch straight out of this file):
+Nothing under `errand/` is changed on this branch. These are suggestions for Kai, from the failures in
+`REPORT.md`. They are also written out as a patch, `eval/intent/proposed_planner_fix.patch`
+(`errand/planner.py` plus one line of `tests/test_anytask.py`), so they can be tried in one step:
 
 ```bash
-sed -n '/^```diff$/,/^```$/p' eval/intent/PROPOSED_FIX.md | sed '1d;$d' | git apply --check
+git apply eval/intent/proposed_planner_fix.patch
 ```
 
-```bash
-sed -n '/^```diff$/,/^```$/p' eval/intent/PROPOSED_FIX.md | sed '1d;$d' | git apply
-```
+## What the patch was checked against
 
-Then rerun the eval on the keyword fallback. The baseline run itself should now score 18/18 on language:
+In a clean copy of this branch with the patch applied:
 
-```bash
-.venv/bin/python eval/intent/run_eval.py --planner keyword
-```
+| Check | Without the patch | With the patch |
+|---|---|---|
+| Eval, keyword fallback, 3 runs | 16/30 in every run | 29/30 in every run (only pa-05 left) |
+| `python -m unittest discover -s tests` | 31 tests OK | 31 tests OK, after the one-line test change below |
+| `python -m pytest eval/intent -q` | 126 passed, 3 xfailed | 126 passed, 3 xfailed |
 
-## Measured effect
+Two limits on what that shows:
 
-Same 18 cases before and after, keyword fallback planner.
+- The patch was written against these same 30 cases. 29/30 means it does what it says, not that the planner
+  would score that on sentences it has not seen.
+- gpt-4o-mini mode was not run, with or without the patch.
 
-| Metric | Before (baseline) | After (fixed) | Change |
-|---|---|---|---|
-| Intent preserved | 17/18 (94%) | 17/18 (94%) | 0 |
-| Fields correct | 15/18 (83%) | 15/18 (83%) | 0 |
-| Refusal correct | 14/18 (78%) | 14/18 (78%) | 0 |
-| Reply in the same language | 5/18 (28%) | 18/18 (100%) | +13 |
-| All four checks pass | 4/18 (22%) | 11/18 (61%) | +7 |
-| Checks passed (cases x 4) | 51/72 (71%) | 64/72 (89%) | +13 |
+## The fixes, in the order I would take them
 
-The "after" run used the copy of this change in `eval/intent/restatement_fix.py`. The patch above was also applied
-to a scratch copy of the repo: all 18 `/api/plan` responses were identical to the "after" run, and the
-whole test suite passed there. The same check passed on a scratch copy merged with `main` at `b2b8ada`,
-where the patch applies with a 3-line offset.
+Fixes 1 to 3 change behaviour in model mode too, because that code runs whether or not the model is called.
+Fixes 5 to 9 only matter when the keyword fallback answers (no key, or the OpenAI call fails mid-demo).
 
-## What it does not change
+| # | Fix | Cases | Why it fails today | Model mode too? |
+|---|---|---|---|---|
+| 1 | Refuse money and credentials said in other words | pa-r3, pa-r5, es-r3, en-r3 | `PAY_RE` needs words like pay, rent, bill, "send money". "transfer 500 dollars", "Cómprame ... 200 dólares" and `ਡਾਲਰ ਭੇਜ ਦਿਓ` have none of them. `UNSAFE_RE` knows password and contraseña but not `ਪਾਸਵਰਡ`. | Yes. Both run before the model. With the model these four depend on it calling them unsafe. |
+| 2 | Spanish taken for English | es-r3, es-r4 | `detect_language` counts only ñ, ¿, ¡ and a short word list, so "El número de mi tarjeta es ..." is English and gets the English refusal. | Yes for refusals: they return before the model, in the detected language. |
+| 3 | The final summary reads English labels in Spanish and Punjabi | es-04 | `details` is built as `field name: value` in English ("carrier: usps, tracking number: ...", also "date window: next week") inside a Spanish or Punjabi sentence. | Yes. The planner fills the summary in both modes. |
+| 4 | Normalize the user's text to NFC | (not in the 30 cases) | Checked separately: "ਕੱਲ੍ਹ ਸ਼ਾਮ ਨੂੰ ..." loses `time_of_day: evening` when ਸ਼ arrives as the single code point U+0A36, which keyboards and speech-to-text commonly produce. The patterns spell it as two code points. | Yes, for every keyword pattern, including the payment words. |
+| 5 | "mañana por la tarde" | es-03 | `mañana(?! por)` skips "mañana" when "por" follows, so "tomorrow afternoon" has no date. The patch reads "mañana" as tomorrow unless "por la", "en la" or "de la" comes before it. | No. |
+| 6 | Renewal said in the first sentence | pa-04, pa-03 | `service` is filled only for DMV and only for "renew" or "renovar", so "mera passport renew karna hai" is asked "What is the appointment for?". | No. |
+| 7 | Gurmukhi spellings of licence, driving and D.M.V. | pa-03 | `TASK_KW` has `ਲਾਇਸੰਸ` only. Speech-to-text writes `ਲਾਇਸੈਂਸ`, `ਡਰਾਈਵਿੰਗ`, `ਡੀ.ਐੱਮ.ਵੀ.`-style spellings, so no task is found. | Only when the model returns no task type (`TASK_KW` is the backstop). |
+| 8 | Store and city already in the sentence | en-03 | The fallback never fills `place`, so "the Target store in Fresno" is answered with "Which store, and in which city?". The patch reads "X store in Y" and "tienda X en Y" when the names are capitalized. | No. |
+| 9 | Small talk | pa-06, es-05, en-04 | Without the model there is no small-talk reply, so "How are you today?" gets "Sorry, what would you like me to do?". The patch adds one fixed friendly line per language. | No. |
 
-- English replies, the extracted fields, the `allowed` flag and the gpt-4o-mini path are identical before
-  and after.
-- A request that must be refused still gets the booking sentence, now in the user's language
-  ("Quiere que le haga una cita: trámite pronto. ..."). That is the next most common failure
-  (3 cases) and needs its own fix: a refusal line when `tt is None`. See `eval/intent/REPORT.md`.
+Things to know before taking them:
 
-## Strings that need a native speaker's review
+- **Fix 1 refuses any sentence with an amount of money** ("$20", "500 dollars", "200 dólares", `ਡਾਲਰ`,
+  `ਰੁਪਏ`) and any mention of a bank account. That is the safe side for an agent with a $0 spend cap, but
+  "is the copay 20 dollars?" would also get the payment refusal.
+- **Fix 2** counts accented vowels as Spanish only on turns of four or more words, so a one-word answer like
+  "José" does not switch an English session to Spanish.
+- **Fix 3** adds Spanish and Punjabi labels for the field names and the fixed values (next week, morning,
+  male, no insurance, ...). They are machine-written and need a native speaker's read before the demo.
+  `out["task"]`, the text the engine receives, is left in English as it is today.
+- **Fix 6 changes one expectation in the planner's own tests.** `tests/test_anytask.py` line 43 expects
+  `{"date_window": "next week"}` for "mera passport renew karna hai, agle hafte"; with the fix it is
+  `{"date_window": "next week", "service": "passport renewal"}`. The patch updates that line. If asking
+  "What is the appointment for?" there is intended, drop fix 6 and change case pa-04 instead.
 
-These are machine-written. Please have a Spanish and a Punjabi speaker read them aloud in the full sentence.
+## Not fixed by the patch
 
-| Slot | English today | Spanish | Punjabi |
-|---|---|---|---|
-| quest | Quest bloodwork appointment | análisis de sangre en Quest | ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ |
-| dmv | CA DMV appointment | DMV de California | ਡੀ.ਐੱਮ.ਵੀ. |
-| passport | Passport acceptance appointment | trámite de pasaporte | ਪਾਸਪੋਰਟ |
-| unsupported | errand | trámite | ਕੰਮ |
-| next week | next week | la próxima semana | ਅਗਲੇ ਹਫ਼ਤੇ |
-| tomorrow | tomorrow | mañana | ਕੱਲ੍ਹ |
-| no date | soon | pronto | ਜਲਦੀ |
-| morning | (morning) | (por la mañana) | (ਸਵੇਰੇ) |
-| afternoon | (afternoon) | (por la tarde) | (ਦੁਪਹਿਰ ਨੂੰ) |
-| evening | (evening) | (por la noche) | (ਸ਼ਾਮ ਨੂੰ) |
-
-## After merging
-
-`--variant fixed` and the baseline will then give the same result, because the server already contains the
-change. `eval/intent/restatement_fix.py` and `eval/intent/test_restatement_fix.py` can be deleted at that point; if they
-stay, their tests still pass.
+- **pa-05, a task with no schema, in keyword mode.** The fallback cannot choose fields or a site for
+  "ਮੈਨੂੰ ਲਾਇਬ੍ਰੇਰੀ ਕਾਰਡ ਬਣਵਾਉਣਾ ਹੈ" (I need a library card), so it says "Sorry, what would you like me to do?".
+  This needs the model. If the model is unreachable during the demo, every task outside Quest, DMV, passport,
+  store hours and tracking gets that line. A clearer line for this case ("I can't set that one up right now")
+  is a wording decision for Kai.
+- **A 15-digit tracking number is refused as a card number** (not in the 30 cases; checked separately).
+  "Track my FedEx package 123456789012345" gets "I can't take card details or make payments." because
+  `UNSAFE_RE` treats any run of 13 to 19 digits as a card. The 22-digit USPS number in the eval is fine. I left
+  this out of the patch because loosening a safety rule deserves its own look. Two options: skip the digit
+  rule when the sentence names a carrier or says track and has no card word, or keep it only for digit runs
+  that pass the Luhn check (4111 1111 1111 1111 does; most tracking numbers do not).
+- **Anything specific to gpt-4o-mini.** Not measured yet (see `REPORT.md` for the two commands).
