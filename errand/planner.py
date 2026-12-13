@@ -526,7 +526,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
 
     def _call_llm():
         return llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
-                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type)})
+                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type),
+                    "lock": hint if (lock_lang and hint) else None})
 
     def _call_safety():
         try:

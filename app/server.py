@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from errand import engine
 from errand.engine import run_errand, confirm_errand, parse_preferences
 from errand.policy import classify_task, ALLOWED_TASKS
-from errand import planner
+from errand import planner, langlock
 
 load_dotenv()
 app = FastAPI(title="Voice Errand Agent")
@@ -152,7 +152,7 @@ def _llm_extract(ctx: dict) -> dict:
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,
-                         "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat())},
+                         "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat()) + (langlock.planner_rule(ctx["lock"]) if ctx.get("lock") else "")},
                                       {"role": "user", "content": user}],
                          "response_format": {"type": "json_schema",
                                              "json_schema": {"name": "plan", "strict": True, "schema": PLAN_SCHEMA}}})
@@ -270,6 +270,8 @@ def api_plan(body: PlanIn):
                           script_hint=body.script, lock_lang=bool(body.lock and lang_hint))
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
+    if body.lock and lang_hint:       # locked: every reply in the locked script (redo once via translate, else a fixed line)
+        langlock.enforce(p, lang_hint, _llm_translate if os.getenv("OPENAI_API_KEY") else None)
     vals = p["collected"]
     prefs = {"date_window": vals.get("date_window"), "time_of_day": vals.get("time_of_day")}
     allowed = bool(p["ready"] and p["allowed_domains"])
@@ -444,8 +446,7 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     code = planner.norm_code(language)
     if code:      # a locked session pins the language and says so in the prompt
         form["language"] = code
-        form["prompt"] = (f"The speaker is talking in {LANG_NAMES.get(code, code)}, possibly with a few English words "
-                          "(place names, numbers). Write it in that language.")
+        form["prompt"] = langlock.stt_prompt(code)
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
@@ -498,11 +499,8 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     code = planner.norm_code(body.language) if (body and body.lock) else None
     rule, tr_cfg = REALTIME_LANG_RULE, {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT}
     if code:
-        nm = LANG_NAMES.get(code, code)
-        rule = (f"The user locked the language to {nm}. Understand and reply ONLY in {nm} (they may use a few English words such as place "
-                "names). Do not detect or switch languages.")
-        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code,
-                  "prompt": f"The speaker is talking in {nm}, possibly with a few English words. Write it in {nm}."}
+        rule = langlock.realtime_rule(code)
+        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
@@ -514,4 +512,12 @@ async def api_realtime_session(body: RealtimeIn | None = None):
         return JSONResponse(status_code=502, content={"error": "client_secrets failed", "status": r.status_code,
                                                       "detail": r.text[:300]})
     d = r.json()
-    return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL}
+    return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL,
+            "greeting": langlock.greeting(code) if code else None, "language": code}
+
+
+@app.get("/api/greeting")
+def api_greeting(language: str = "auto"):
+    """Per-language greeting for a locked session (the page and the Realtime voice use the same text)."""
+    code = planner.norm_code(language)
+    return {"language": code, "locked": bool(code), "text": langlock.greeting(code) if code else None}
