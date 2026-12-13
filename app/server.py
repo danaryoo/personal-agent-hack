@@ -32,6 +32,9 @@ def _hook(rec: dict):
 
 engine.on_step(_hook)
 
+from learning import tracing  # noqa: E402  traceroot: one trace per run (init on startup, wraps run/confirm)
+tracing.install_server(app, globals())
+
 RESTATE = {
     "en": "You want me to book a {label} {when}{tod}. I will stop before confirming and ask you first.",
     "es": "Quiere que le haga una cita: {label} {when}{tod}. Me detendr\u00e9 antes de confirmar y le preguntar\u00e9.",
