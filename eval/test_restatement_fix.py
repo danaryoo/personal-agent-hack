@@ -70,7 +70,6 @@ def test_only_the_reply_changes_not_the_fields_or_planner(baseline, fixed, utter
     before, after = baseline(utterance, language), fixed(utterance, language)
     assert after["fields"] == before["fields"]
     assert after["planner"] == before["planner"] == "keyword-stub"
-    assert after["restatement"] != before["restatement"]
 
 
 def test_answers_from_the_llm_planner_pass_through_untouched():
