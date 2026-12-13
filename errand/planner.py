@@ -463,6 +463,9 @@ def fake_for_field(name: str, prof: dict) -> str:
     return "Test"
 
 
+_SHORT_NO = re.compile(r"^\s*(no|nope|nah|cancel|cancelar|no gracias)\b", re.I)
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
               asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None,
@@ -503,7 +506,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         """English text -> user's language via the model; fixed native string or English as fallback."""
         out["script"] = _script()
         en = table["en"].format(**fmt) if fmt else table["en"]
-        if translate is not None:       # the model phrases every question/summary (English too); canned text is only the fallback
+        if translate is not None and not (out["language"] == "en" and out["script"] != "roman"):   # plain English: the canned English text is already right, skip a model call
             try:
                 try:
                     t = translate(en, out["language"], last, out.get("script"))
@@ -528,7 +531,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                    say=loc({"en": "Okay, I'm starting now. I'll check with you before anything is final."}))
     ex = None
     unsafe_by_model = False
-    run_safety = safety is not None and last and not re.fullmatch(r"[\d\s().+-]+|\S+@\S+", last.strip())
+    run_safety = safety is not None and last and not re.fullmatch(r"[\d\s().+-]+|\S+@\S+", last.strip()) \
+        and not ((YES.search(last) or YES_INTL.search(last) or _SHORT_NO.match(last)) and len(last.split()) <= 3)   # short yes/no follow-ups: keyword checks are enough
 
     def _call_llm():
         return llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
@@ -631,7 +635,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if demo and tt in ("quest", "dmv", "passport") and locate is not None:
         z5 = re.fullmatch(r"\d{5}", str(vals.get("zip") or ""))
         c = str(vals.get("city") or "")
-        if (bool(z5) != bool(c)) or (c and not c.isascii()):
+        known = (c and c.isascii() and c.strip().lower() in AREA and not z5) or (z5 and not c and str(vals.get("zip"))[:3] in ZIP_AREA)
+        if ((bool(z5) != bool(c)) or (c and not c.isascii())) and not known:      # the tables already answer known cities/ZIPs: no model call
             try:       # the model resolves city <-> ZIP and writes the city in English letters (the Quest form needs that)
                 loc_r = locate(str(vals.get("zip") if z5 else c) + ((" " + c) if (z5 and c) else "")) or {}
                 if loc_r.get("sure"):

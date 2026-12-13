@@ -232,7 +232,7 @@ def _llm_extract(ctx: dict) -> dict:
                        "review_pending": bool(ctx.get("review_pending"))}, ensure_ascii=False)
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
-                   json={"model": PLAN_MODEL, "temperature": 0,
+                   json={"model": PLAN_MODEL, "temperature": 0, "max_tokens": 700,
                          "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat()) + (langlock.planner_rule(ctx["lock"]) if ctx.get("lock") else "")},
                                       {"role": "user", "content": user}],
                          "response_format": {"type": "json_schema",
@@ -262,7 +262,7 @@ def _llm_safety(text: str, recent=None) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
-                   json={"model": SAFETY_MODEL, "temperature": 0,
+                   json={"model": SAFETY_MODEL, "temperature": 0, "max_tokens": 60,
                          "messages": [{"role": "system", "content": SAFETY_SYS},
                                       {"role": "user", "content": json.dumps({"recent_messages": (recent or [])[-4:], "last_message": text}, ensure_ascii=False)}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "s", "strict": True, "schema": {
@@ -284,7 +284,7 @@ def _llm_locate(place: str) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
-                   json={"model": LOCATE_MODEL, "temperature": 0,
+                   json={"model": LOCATE_MODEL, "temperature": 0, "max_tokens": 80,
                          "messages": [{"role": "system", "content": LOCATE_SYS}, {"role": "user", "content": place[:120]}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "l", "strict": True, "schema": {
                              "type": "object", "additionalProperties": False, "required": ["city", "zip", "sure"],
@@ -327,7 +327,7 @@ def _llm_translate(text: str, lang: str, sample: str = "", script: str | None = 
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=20, headers={"Authorization": "Bearer " + key},
-                   json={"model": TRANSLATE_MODEL, "temperature": 0,
+                   json={"model": TRANSLATE_MODEL, "temperature": 0, "max_tokens": 400,
                          "messages": [{"role": "system", "content": TRANSLATE_SYS},
                                       {"role": "user", "content": json.dumps({"target_language": lang, "user_sample": sample[:200],
                                                                               "script_rule": {"roman": "The user wrote/spoke in Latin letters (romanized). Write the reply in Latin letters too (romanized), NOT in the native script.",
@@ -650,7 +650,8 @@ async def api_realtime_session(body: RealtimeIn | None = None):
                                                       "detail": r.text[:300]})
     d = r.json()
     return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL,
-            "greeting": langlock.greeting(code) if code else None, "language": code}
+            "greeting": langlock.greeting(code) if code else None, "language": code,
+            "transcription_language": tr_cfg.get("language")}
 
 
 @app.get("/api/greeting")

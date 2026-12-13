@@ -310,3 +310,5 @@ Also changed:
 - 2026-12-13 ~3:10 PM PT (danaryoo, your file): `static/test.html` start view, call status and trace link now stay in the chosen language ("Auto" keeps the rotating invitation). Fixed the Punjabi cancelled string (U+0A22 typed for the danda). Text only.
 
 - 2026-12-13 ~3:20 PM PT (danaryoo, your files too): (1) locked Punjabi returned 502: OpenAI rejects language="pa" for transcription; now omitted for pa only. (2) Korean run failed at booking: phone had Korean digit words and name/address were in Hangul, which Quest rejects. `planner.plan_turn(english=...)` (`_llm_english` in server.py) puts city, address and names into English letters; an email or unreadable phone is asked for again. Live: Korean details reached review, verified.
+
+- 2026-12-13 ~3:22 PM PT (danaryoo): merged `harry/any-task` (c451572). Punjabi: kept no-language-code (not Hindi), `PA_STT_PROMPT` removed, your test updated. `quest.py`: your FormFiller plus the early stop if Continue fails. Fixed `formfill._cmp` for selects ("CA" vs "California"), which failed every live run at `state`. 123 tests pass; live sandboxed run verified (45 s).

@@ -47,7 +47,10 @@ class ReviewParse(unittest.TestCase):
 class FakeSession:
     def __init__(self, page, calls):
         self.page, self.calls = page, calls
+    locate = {"found": True, "disabled": False, "covered_by": None, "cookie_banner": False}
     def evaluate_js(self, code, raise_on_failure=False):
+        if "locate" in code or "elementFromPoint" in code:
+            return json.dumps(self.locate)
         return json.dumps(self.page.pop(0) if len(self.page) > 1 else self.page[0])
     def execute(self, type, raise_on_failure=False, **kw):
         self.calls.append((type, kw)); return mock.Mock(success=True, message="")
