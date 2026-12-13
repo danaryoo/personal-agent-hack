@@ -220,6 +220,11 @@ Or `{}` if there is no playbook file.
 - The separate /api/runs backend draft is not part of this integration branch; it remains in a local stash and will not be used because it does not match the shared API.
 - API changes: none. Open questions: reuse is resolved; no request/response changes proposed.
 
+### 2026-12-13 PT — Notte visibility review
+- Checked the existing /test page and Quest run metrics. The page shows transcript/status/step progress, and the engine records metrics.notte_viewer_url, but the page does not render it; the run response receives the URL when the errand returns, so it is not currently surfaced during execution.
+- No Harry-owned UI or Quest engine files changed; no API changes made.
+
 ## Open questions
 
 - The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
+- Could Harry's UI show a live Notte viewer link/panel during the run? The current page shows step progress but does not render metrics.notte_viewer_url, which is only attached to the run result when the errand returns. Can the viewer URL be exposed as soon as the browser session starts while preserving the existing run/status response format?
