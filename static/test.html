@@ -79,7 +79,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:22px;margi
 </section>
 <div id="final" class="card hide"></div>
 <button id="modeToggle" class="toggle">Backup mode</button>
-<p class="muted" id="log"></p>
+<p class="muted hide" id="log"></p>
 </main>
 <script>
 const T = {
@@ -91,6 +91,7 @@ const YES = /^\s*(yes|yeah|yep|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ
 let lang = "pa", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
 const $ = id => document.getElementById(id);
 const STUB = new URLSearchParams(location.search).get("stub") === "1";   // /test?stub=1 -> fake data, no Notte
+if (new URLSearchParams(location.search).has("debug")) $("log").classList.remove("hide");
 const log = m => $("log").textContent = m;
 window.__events = [];   // for automated tests
 
