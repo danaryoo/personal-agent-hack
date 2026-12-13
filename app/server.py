@@ -81,7 +81,9 @@ def health():
     return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY")), "tasks": sorted(ALLOWED_TASKS)}
 
 
-PLAN_MODEL = os.getenv("PLAN_MODEL", "gpt-4o-mini")
+# Models are env-configurable (no keys involved). Planner/reasoning/translate/locate default gpt-4o; the safety classifier stays on gpt-4o-mini.
+PLAN_MODEL = os.getenv("ERRAND_PLANNER_MODEL") or os.getenv("PLAN_MODEL") or "gpt-4o"
+SAFETY_MODEL = os.getenv("ERRAND_SAFETY_MODEL") or "gpt-4o-mini"
 _VAL_KEYS = ["zip", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
              "insurance", "service", "place", "carrier", "tracking_number"]
 PLAN_SCHEMA = {
@@ -171,7 +173,7 @@ def _llm_safety(text: str, recent=None) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
-                   json={"model": PLAN_MODEL, "temperature": 0,
+                   json={"model": SAFETY_MODEL, "temperature": 0,
                          "messages": [{"role": "system", "content": SAFETY_SYS},
                                       {"role": "user", "content": json.dumps({"recent_messages": (recent or [])[-4:], "last_message": text}, ensure_ascii=False)}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "s", "strict": True, "schema": {
