@@ -9,7 +9,7 @@ GET  /api/run/{id}/events                            -> SSE stream of step recor
 POST /api/confirm  {run_id, yes}                     -> gate 2: spoken/tapped yes at review (Confirm disabled in dev)
 """
 import asyncio, json, os, re, threading, uuid
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -256,21 +256,51 @@ def api_translate(body: TranslateIn):
         return {"text": body.text, "language": lang, "translated": False, "error": str(e)[:120]}
 
 
+# Server-side memory of filled slots, per browser session (cookie), so a slot the client fails to echo back is never asked again.
+PLAN_MEM: dict = {}
+_LOC_Q = re.compile(r"zip|postal|c\u00f3digo postal|city|ciudad|\uc6b0\ud3b8|\u0a1c\u0a3f\u0a71\u0a2a|\u0a38\u0a3c\u0a39\u0a3f\u0a30|\uc2dc|\ub3c4\uc2dc", re.I)
+
+
+def _mem_key(request: Request, response: Response) -> str:
+    sid = request.cookies.get("pah_sid")
+    if not sid or len(sid) > 64:
+        sid = uuid.uuid4().hex
+    response.set_cookie("pah_sid", sid, max_age=6 * 3600, samesite="lax")
+    if len(PLAN_MEM) > 500:
+        PLAN_MEM.clear()
+    return sid
+
+
 @app.post("/api/plan")
-def api_plan(body: PlanIn):
+def api_plan(body: PlanIn, request: Request, response: Response):
     """Stateless, one turn. Backward-compatible: old clients send {transcript, language} and read restatement/fields."""
     lang_hint = planner.norm_code(body.language)
-    utter = list(body.history or []) + ([body.transcript] if body.transcript.strip() else [])
-    tt_prev = body.task_type if body.task_type else None
+    key = _mem_key(request, response)
+    mem = PLAN_MEM.get(key) or {}
+    if not (body.history or []) and not body.collected and not body.task_type:
+        mem = {}                                   # a blank first turn starts a new errand: forget old slots
+    collected_in = dict(mem.get("collected") or {})
+    collected_in.update({k: v for k, v in (body.collected or {}).items() if str(v or "").strip()})
+    history_in = list(body.history or []) or list(mem.get("history") or [])
+    utter = history_in + ([body.transcript] if body.transcript.strip() else [])
+    tt_prev = body.task_type if body.task_type else mem.get("task_type")
     live = bool(os.getenv("OPENAI_API_KEY")) and os.getenv("PLAN_STUB") != "1"
     p = planner.plan_turn(utter, body.collected, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
-                          ready_before=bool(body.ready), translate=_llm_translate if live else None,
+                          ready_before=bool(body.ready or (mem.get("ready") and not body.collected and not body.history)), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
                           demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
                           script_hint=body.script, lock_lang=bool(body.lock and lang_hint))
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
     vals = p["collected"]
+    # guard: a question must never ask again for a slot that is already filled
+    filled_loc = bool(str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip())
+    if p.get("intent") == "collecting" and filled_loc and _LOC_Q.search(p.get("say") or "") and not any(f in ("zip", "city") for f in (p.get("missing_fields") or [])):
+        p["say"] = p["next_question"] = ""
+        p["reask_blocked"] = True
+        if not p.get("missing_fields"):
+            p["ready"] = True
+    PLAN_MEM[key] = {"collected": dict(vals), "history": utter[-12:], "task_type": p.get("task_type"), "ready": bool(p.get("ready"))}
     prefs = {"date_window": vals.get("date_window"), "time_of_day": vals.get("time_of_day")}
     allowed = bool(p["ready"] and p["allowed_domains"])
     p["restatement"] = p["say"]

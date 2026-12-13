@@ -680,7 +680,16 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         for f in ("date_window", "time_of_day", "service"):
             if f in req and not str(vals.get(f) or "").strip():
                 vals[f] = SLOT_DEFAULTS[f]; out.setdefault("defaulted", []).append(f)
+    if demo and tt in ("quest", "dmv", "passport"):
+        # location is ONE slot: a given ZIP fills the city (and a given city fills the ZIP), so neither half is asked again
+        z5 = str(vals.get("zip") or "").strip()
+        if re.fullmatch(r"\d{5}", z5) and not str(vals.get("city") or "").strip() and z5[:3] in ZIP_AREA:
+            vals["city"] = ZIP_AREA[z5[:3]][0]; out.setdefault("filled_from_zip", []).append("city")
+        if str(vals.get("city") or "").strip() and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
+            _table_zip()
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
+    if demo and tt in ("quest", "dmv", "passport") and (str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip()):
+        missing = [f for f in missing if f not in ("zip", "city")]      # location already given: never ask for it again
     gave_up = [f for f in missing if ask_n.get(f, 0) >= 2]
     domains, start = _domains_for(tt, vals, ex.get("allowed_domains"), " ".join(str(u) for u in utterances))
     if tt not in ALLOWED_TASKS:
