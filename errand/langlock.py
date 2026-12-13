@@ -58,6 +58,16 @@ def planner_rule(code: str) -> str:
             if code in ("ko", "pa") else "") + ". Never answer in English or another language unless " + nm + " is English.\n")
 
 
+# ISO-639-1 codes OpenAI accepts for the transcription "language" field (from its "Supported values" error list).
+# Punjabi ("pa") is NOT accepted: sending it makes /v1/realtime/client_secrets and /v1/audio/transcriptions fail with 400.
+STT_LANGS = frozenset("""af ar hy az be bs bg ca zh hr cs da nl en et fi fr gl de el he hi hu is id it ja kn kk ko lv lt mk ms mr mi ne no fa pl pt ro ru sr sk sl es sw sv tl ta th tr uk ur vi cy""".split())
+
+
+def stt_language(code):
+    """The code to send as transcription language, or None when OpenAI would reject it."""
+    return code if code in STT_LANGS else None
+
+
 def stt_prompt(code: str) -> str:
     nm = NAMES.get(code, code)
     return (f"The speaker is talking in {nm}, possibly with a few English words (place names, numbers). "

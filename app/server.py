@@ -556,8 +556,13 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     form = {"model": STT_MODEL}
     code = planner.norm_code(language)
     if code:      # a locked session pins the language and says so in the prompt
-        form["language"] = code
-        form["prompt"] = langlock.stt_prompt(code)
+        if langlock.stt_language(code):
+            form["language"] = code
+            form["prompt"] = langlock.stt_prompt(code)
+        else:     # unsupported by OpenAI (e.g. Punjabi): no language field, pin through the prompt only
+            form["prompt"] = langlock.stt_prompt(code) + (" Write it in Gurmukhi script." if code == "pa" and "Gurmukhi" not in langlock.stt_prompt(code) else "")
+            if code == "pa":
+                form["prompt"] = "Punjabi speech, write in Gurmukhi script. " + form["prompt"]
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
@@ -611,7 +616,13 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     rule, tr_cfg = REALTIME_LANG_RULE, {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT}
     if code:
         rule = langlock.realtime_rule(code)
-        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
+        if langlock.stt_language(code):
+            tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
+        else:     # unsupported (e.g. Punjabi): omit language, pin via the prompt
+            pr = ("Punjabi speech, write in Gurmukhi script. " if code == "pa" else "") + langlock.stt_prompt(code)
+            tr_cfg = {"model": "gpt-4o-mini-transcribe", "prompt": pr}
+            if code == "pa":
+                rule = rule + " User speaks Punjabi; always reply in Punjabi, Gurmukhi script."
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
