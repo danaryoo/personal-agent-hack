@@ -10,6 +10,7 @@
 .traceroot/setup.json
 # python
 .venv/
+.venv-trace/
 __pycache__/
 *.pyc
 # run artifacts
