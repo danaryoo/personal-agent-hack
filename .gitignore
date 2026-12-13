@@ -1,0 +1,14 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+.traceroot/credentials*
+.traceroot/setup.json
+# python
+.venv/
+__pycache__/
+*.pyc
+# run artifacts
+runs/*.png
