@@ -625,10 +625,12 @@ async def api_realtime_session(body: RealtimeIn | None = None):
             rule = rule + " User speaks Punjabi; always reply in Punjabi, Gurmukhi script."
         else:     # any other unsupported code: omit language, pin via the prompt
             tr_cfg = {"model": "gpt-4o-mini-transcribe", "prompt": langlock.stt_prompt(code)}
+    rule = rule + (" You are only the voice of an errand agent. You CAN book appointments and do errands through the browser agent; never say you "
+                   "can't. You only speak the text you are given, word for word; never answer, ask or refuse on your own.")
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
-                                           "turn_detection": {"type": "server_vad", "create_response": True}}}}}
+                                           "turn_detection": {"type": "server_vad", "create_response": False}}}}}
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post("https://api.openai.com/v1/realtime/client_secrets",
                          headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, json=cfg)

@@ -24,3 +24,12 @@ class NoReask(unittest.TestCase):
         self.assertNotEqual(j3["intent"], "collecting")
         self.assertNotIn(j3["intent"], ("collecting", "missing_required"))
         self.assertFalse(any(f in ("zip", "city") for f in j3["missing_fields"]))
+
+
+class UnknownCityNoCrash(unittest.TestCase):
+    """A city outside the table (e.g. Gurmukhi spelling) with no ZIP must not 500 the planner (KeyError 'zip')."""
+    def test_city_without_zip(self):
+        c = TestClient(server.app)
+        j = c.post("/api/plan", json={"transcript": "ਹਾਂ", "language": "pa", "lock": True, "history": ["Quest"], "task_type": "quest",
+                                       "collected": {"city": "ਕਰਮਨ", "date_window": "next week", "time_of_day": "morning", "service": "blood test"}}).json()
+        self.assertEqual(j["task_type"], "quest")

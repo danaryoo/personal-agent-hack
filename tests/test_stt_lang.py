@@ -37,5 +37,9 @@ class PaMapsToHindi(unittest.TestCase):
             self.assertIn("Gurmukhi", tr["prompt"])
             self.assertIn("Punjabi", seen["session"]["instructions"])
             self.assertEqual(j["transcription_language"], "hi")
+            # the Realtime model must never reply on its own: the planner drives every turn
+            self.assertIs(seen["session"]["audio"]["input"]["turn_detection"]["create_response"], False)
+            self.assertIn("You CAN book appointments", seen["session"]["instructions"])
+            self.assertIn("only speak the text you are given", seen["session"]["instructions"])
         finally:
             os.environ.pop("OPENAI_API_KEY", None)

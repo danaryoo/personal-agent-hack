@@ -757,7 +757,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         out["debug"] = "saved-profile fields " + ",".join(fake_filled) + " are FAKE demo test data (nothing real is used)"
         _log.info("plan: %s", out["debug"])
     label_en = LABELS.get(tt, {}).get("en") or ex.get("task_label") or "the task"
-    details = ", ".join(f"{k.replace('_', ' ')}: {vals[k]}" for k in req)
+    details = ", ".join(f"{k.replace('_', ' ')}: {vals[k]}" for k in req if str(vals.get(k) or "").strip())   # a city the table doesn't know has no ZIP yet
     if fake_filled:
         nice = {"first_name": "name", "dob": "birth date", "sex": "sex", "phone": "phone", "email": "email", "address": "address",
                 "insurance": "insurance"}

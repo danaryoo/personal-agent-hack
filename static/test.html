@@ -211,23 +211,16 @@ function chat(role, text, id){ let el = id && document.getElementById("c_" + id)
 let pc = null, dc = null, micStream = null, rtOn = false, rtRunId = null, greeted = false;
 const agentBuf = {};
 function send(ev){ if (dc && dc.readyState === "open") dc.send(JSON.stringify(ev)); }
-let respActive = false, respQueued = null;
+let respActive = false, respQueue = [];
 function requestResponse(extra){ if (!rtOn) return;
-  if (respActive) { respQueued = respQueued || extra || {}; return; }
+  if (respActive) { respQueue.push(extra || {}); return; }
   respActive = true; send(Object.assign({type:"response.create"}, extra || {})); }
-function responseEnded(){ respActive = false; if (respQueued) { const q = respQueued; respQueued = null; setTimeout(() => requestResponse(q), 150); } }
+function responseEnded(){ respActive = false; if (respQueue.length) { const q = respQueue.shift(); setTimeout(() => requestResponse(q), 150); } }
 
 function instructions(){
-  return (LOCK ? "LANGUAGE LOCK (overrides everything below about detecting language): the user chose " + LANGS[LOCK] + ". Understand and reply ONLY in " + LANGS[LOCK] + " (they may use a few English words like place names). Your very first words (the greeting) and EVERY reply, question, summary and error are in " + LANGS[LOCK] + " only, never English (unless English was chosen). Never detect or switch languages; pass language=\"" + LOCK + "\" to plan_errand.\n" : "") + "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
-  (LOCK ? "LANGUAGE: locked to " + LANGS[LOCK] + " (see the lock above). Reply only in it, in its own script. Keep dates, times, numbers and addresses exactly as given.\n" : "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. SCRIPT: use the same script the user used: if they speak or write Punjabi, Hindi, Urdu etc. in Latin letters (romanized), answer in Latin letters too, not the native script; if they use the native script, answer in the native script. Keep that script for short replies. When reading back dates, times, numbers and addresses, keep them exactly as given.\n") +
-  "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
-  "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
-  "2) Then say the 'say' text it returns, naturally, in the user's language, and nothing more: one question at a time. For small talk, answer briefly and offer help.\n" +
-  "3) When plan_errand returns ready=true, it gives a summary: read it and ask if you should run it. When the user clearly says yes, plan_errand returns intent=confirm: then call run_errand.\n" +
-  "4) After run_errand the app sends you short milestone messages and finally the result. Do not narrate waiting. For an info task (status answered), just tell the user the answer. For a booking that reaches review, read back the details and ask them to say yes to confirm.\n" +
-  "5) Only after an explicit second yes at review, call confirm_errand with yes=true; if they say no or cancel, call confirm_errand with yes=false. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
-  "If a run fails, say briefly that it did not work and ask if they want to try again. Retry only after a new clear yes, by calling run_errand with retry_confirmed=true.\n" +
-  "While a run is in progress, a 'yes' is not a confirmation. Never start a second run while one is running or while the review is waiting.";
+  return (LOCK ? "LANGUAGE LOCK: the user chose " + LANGS[LOCK] + ". Speak ONLY in " + LANGS[LOCK] + (LOCK === "pa" ? " (Gurmukhi script)" : "") + ", never English unless English was chosen. User speaks " + LNAME[LOCK] + (LOCK === "pa" ? "; always reply in Punjabi, Gurmukhi script" : "") + ".\n" : "Speak in the language of the text you are given.\n") +
+  "You are only the VOICE of an errand agent. You CAN book appointments and do errands through the browser agent; never say you can't. " +
+  "You only speak the text you are given, word for word. Never answer on your own, never ask your own questions, never refuse, never comment, never add anything. When no text is given to you, stay silent.";
 }
 const TOOLS = [
   {type:"function", name:"plan_errand", description:"Call after EVERY user turn. Tracks the errand across the conversation, detects language, and returns what to say next (one question at a time), or a summary when ready.",
@@ -309,7 +302,7 @@ async function toolRun(a){
 
 const MILE = {en: {started: "The run has started.", location: "Reached the location and time page.", slot: "Found a time slot."}};
 function watchRun(id){ const seen = {location: false, slot: false}; let announced = false, milestones = 0;
-  sayToAgent("Milestone: the run has started. Say one short line to the user in their language: \"" + ML().started + "\" Then wait quietly."); milestones++;
+  sayEn(ML().started); milestones++;
   const poll = async () => { if (id !== runId) return;
     const s = (await api("/api/run/" + id)).body; renderRun(s);
     const steps = s.steps || [];
@@ -317,28 +310,49 @@ function watchRun(id){ const seen = {location: false, slot: false}; let announce
     if (!done) {
       if (!seen.location && steps.some(x => /^date |find a location|location/i.test(x.target || "") || /find open slot/.test(x.target || ""))) {
         seen.location = true; milestones++;
-        sayToAgent("Milestone: reached the location page. Say briefly: \"" + ML().location + "\"");
+        sayEn(ML().location);
       } else if (!seen.slot && steps.some(x => /^(slot |first matching slot)/.test(x.target || "") && x.ok)) {
         seen.slot = true; milestones++;
-        sayToAgent("Milestone: a time slot was found. Say briefly: \"" + ML().slot + "\"");
+        sayEn(ML().slot);
       }
     }
     if (done && !announced) { announced = true; milestones++; runPhase = s.status === "review_ready" ? "review" : (s.status === "answered" ? "idle" : "failed");
       window.__events.push({milestones});
       const rd = s.review_details || {};
       if (s.status === "answered") { showAnswer(s); resetPlan();
-        sayToAgent("Milestone: the info task finished. Answer read from " + (rd.page_url || "the site") + ": '" + (rd.answer || "") + "'. Tell the user this answer briefly in their language. Nothing to confirm.");
+        sayEn(rd.answer || "");
         return; }
       if (s.status !== "review_ready") { const m = showFailed(s);
-        sayToAgent("Milestone: the run FAILED (status " + s.status + "). Say briefly to the user in their language: \"" + m + "\" Do not retry unless the user gives a new clear yes; then call run_errand with retry_confirmed=true.");
+        sayEn(m);
         return; }
-      sayToAgent("Milestone: run finished with status " + s.status + ". Review details: " + (rd.page_title ? "page " + rd.page_title + ", " + (rd.summary || "").slice(0, 300) + ". " : "") + "test " + (rd.test||"") + ", place " + (rd.location||"") + ", " + (rd.address||"") + ", date " + (rd.date||"") + ", time " + (rd.time||"") + ". " +
-        (s.status === "review_ready" ? "Read back the date, time and place to the user in their language (keep the date, time, street address and numbers exactly; you may translate month and weekday names) and ask them to say yes to confirm." : "Tell the user briefly: " + (s.say || s.error || s.status)));
+      sayEn(s.say || ("I reached the review screen: " + (rd.test || "") + " at " + (rd.location || "") + ", " + (rd.address || "") + ", " + (rd.date || "") + " at " + (rd.time || "") + ". Say yes to confirm, or no to cancel."));
       return; }
     setTimeout(poll, 1500); };
   poll(); }
-function sayToAgent(text){ if (!rtOn) return; send({type:"conversation.item.create", item:{type:"message", role:"system", content:[{type:"input_text", text: text + LANG_NOTE_FN()}]}});
-  requestResponse(); }
+// The Realtime model is only a voice: every user transcript goes to /api/plan (or the review yes/no path) and the model speaks exactly what we send it.
+function speakExact(text){ if (!rtOn || !text) return;
+  const nm = LOCK ? (LNAME[LOCK] + (LOCK === "pa" ? " (Gurmukhi script)" : "")) : (ps.lang ? langName() : "the same language as the text");
+  window.__events.push({speak: text});
+  requestResponse({response:{instructions: "Say exactly the following text, word for word, in " + nm + ", and nothing else. Do not add, answer or comment. Text: \"" + String(text).replace(/"/g, "'") + "\""}}); }
+async function sayEn(en){ if (!en) return; speakExact(await toLang(en)); }
+let turnChain = Promise.resolve();
+function onUserTranscript(text){ text = (text || "").trim(); if (text.replace(/[^\p{L}\p{N}]/gu, "").length < 1) return;
+  turnChain = turnChain.then(() => handleUserTurn(text)).catch(e => { log("turn error: " + e); }); }
+async function handleUserTurn(text){
+  window.__events.push({user_turn: text});
+  if (runPhase === "running") return sayEn("I'm still working on it.");
+  if (runPhase === "review") {
+    if (YES.test(text)) return toolConfirm({run_id: runId, yes: true});
+    if (NO.test(text)) return cancelRun();
+    return sayEn("Please say yes to confirm, or no to cancel. You can also tap a button.");
+  }
+  if (runPhase === "failed" && YES.test(text)) return toolRun({retry_confirmed: true});
+  const j = await planTurn(text, "auto");
+  chat("sys", "plan → " + (j.intent || "") + (j.next_field ? " (" + j.next_field + ")" : ""));
+  speakExact(j.say || j.restatement || "");
+  if (j.intent === "confirm" && j.fields && j.fields.allowed) await toolRun({});
+}
+function sayToAgent(text){ /* legacy no-op: the voice never improvises */ }
 
 async function toolStatus(a){ const id = a.run_id || runId; if (!id) return {error:"no run yet"};
   const s = (await api("/api/run/" + id)).body; renderRun(s);
@@ -351,7 +365,7 @@ async function cancelRun(){
   const msg = LB().cancelled; $("final").classList.remove("hide"); $("final").textContent = msg; $("final").dataset.state = "cancelled";
   chat("sys", "cancelled: " + msg); window.__events.push({cancelled: true, msg});
   resetPlan(); runId = null;
-  if (rtOn) sayToAgent("The user cancelled at the review. Nothing was booked and the Notte session is closed. Say briefly to the user: \"" + msg + "\" Then wait.");
+  if (rtOn) speakExact(LBL[lang] ? msg : await toLang(msg));
   else speak(LBL[lang] ? msg : await toLang(msg));
   return {cancelled: true, message: msg}; }
 async function toolConfirm(a){ if (a.yes !== true) return await cancelRun();
@@ -361,6 +375,7 @@ async function toolConfirm(a){ if (a.yes !== true) return await cancelRun();
   else if (j.confirmed === false && /disabled/.test(j.note || "")) msg = "Confirm is disabled in testing; stopped at review. Nothing was booked.";
   else msg = JSON.stringify(j);
   $("final").classList.remove("hide"); $("final").textContent = msg; chat("sys", "confirm_errand → " + msg); window.__events.push({confirm: r.status, msg});
+  if (rtOn) { const sp = r.status === 409 ? (j.reason || "I could not confirm.") : (j.note || msg); await sayEn(sp); }
   return {http_status: r.status, message: msg}; }
 
 async function handleTool(ev){ let a = {}; try { a = JSON.parse(ev.arguments || "{}"); } catch(e){}
@@ -382,7 +397,9 @@ async function onEvent(ev){
         requestResponse({response:{instructions: (LOCK && GREET[LOCK]) ? ("Say exactly this greeting, word for word, in " + LNAME[LOCK] + ", and nothing else: \"" + GREET[LOCK] + "\" Do not say hello in English. Then wait for the user to speak. Do not mention any task.")
           : "Say only a short, warm 'Hello!' and then wait for the user to speak. Do not mention any task. From then on, always reply in the language the user last spoke."}}); } break;
     case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
-      if (ev.transcript) { lastUserText = ev.transcript; if (ev.type.endsWith("completed")) lastUserUsed = false; } if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
+      if (ev.transcript) { lastUserText = ev.transcript; } if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id);
+      if (ev.type.endsWith("completed") && ev.transcript) onUserTranscript(ev.transcript);
+      break;
     case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
       agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], cid(ev.item_id)); break;
     case "response.output_audio_transcript.done": case "response.audio_transcript.done":
@@ -390,7 +407,7 @@ async function onEvent(ev){
     case "response.function_call_arguments.done": await handleTool(ev); break;
     case "response.created": respActive = true; break;
     case "response.done": responseEnded(); break;
-    case "error": if ((ev.error || {}).code === "conversation_already_has_active_response") { respQueued = respQueued || {}; break; } log("realtime error: " + JSON.stringify(ev.error || ev).slice(0,200)); break;
+    case "error": if ((ev.error || {}).code === "conversation_already_has_active_response") { break; } log("realtime error: " + JSON.stringify(ev.error || ev).slice(0,200)); break;
   }
 }
 
@@ -404,8 +421,11 @@ async function startCall(){
   micStream.getTracks().forEach(t => pc.addTrack(t, micStream));
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
-    send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."} : {model:"gpt-4o-mini-transcribe", prompt:"Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."}}}}}); window.__events.push({connected: true}); };
+    const trLang = tok.body.transcription_language || null;
+    const trCfg = LOCK ? Object.assign({model:"gpt-4o-mini-transcribe"}, trLang ? {language: trLang} : {}, {prompt: LOCK === "pa" ? "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script." : "The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."})
+      : {model:"gpt-4o-mini-transcribe", prompt:"Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."};
+    send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: [], tool_choice:"none",
+      audio:{input:{transcription: trCfg, turn_detection:{type:"server_vad", create_response:false}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});
@@ -653,9 +673,7 @@ $("msgForm").addEventListener("submit", e => { e.preventDefault(); const v = msg
   if (body.classList.contains("backup")) { $("txt").value = v; msg.value = ""; $("sendTyped").classList.add("hide"); $("send").click(); return; }
   if (!rtOn) { const h = $("tapHint"); h.classList.remove("flash"); void h.offsetWidth; h.classList.add("flash"); return; }
   msg.value = ""; $("sendTyped").classList.add("hide");
-  chat("user", v); lastUserText = v;
-  send({type: "conversation.item.create", item: {type: "message", role: "user", content: [{type: "input_text", text: v}]}});
-  requestResponse(); });
+  chat("user", v); lastUserText = v; onUserTranscript(v); });
 })();
 
 </script></body></html>
