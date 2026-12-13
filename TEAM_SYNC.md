@@ -211,6 +211,12 @@ Or `{}` if there is no playbook file.
 
 - 2026-12-13 12:03 PT: Ownership correction from Harry: UI belongs to Harry's side (the /test voice page is the product UI). danaryoo owns 5, 7, 9 only.
 
+- 2026-12-13 12:12 PT: `/test` page updates on `harry/voice-errand-agent` `2abd88f` (UI only, no API change): the voice model no longer has a `get_run_status` tool; the page polls `GET /api/run/{id}` itself and sends the model at most 4 milestone messages (started, location page, slot found, review ready + read-back). `run_errand` is ignored while a run is in progress or a review is waiting for yes. Backup mode treats an empty or unclear Punjabi yes as 'please tap Yes'. The review card shows a read-only 'Sandbox: host / smolvm' badge from `metrics.sandbox`. `/test?stub=1` makes the page send `stub: true` to `/api/run` (for testing without Notte).
+
+- 2026-12-13 12:24 PT: Merged harry/voice-errand-agent (80ccf2f) and harry/learning-loop (0034502) into main (f81b587; merge commits 34b4068 and 724782e). The safety/smolvm worker (errand/policy.py, errand/worker.py) and tracing/eval code (learning/) are now on main; danaryoo owns those areas going forward. wip/cold-baseline pushed (not merged). .gitignore: kept both sides (Harry approved).
+
+- 2026-12-13 ~12:30 PT: merged harry/voice-errand-agent a22b6bd into main (merge 2120c7d; slot re-pick + failed-run UI); live English retest run 8c94ff79 verified 46.8 s.
+
 ## danaryoo side log
 
 ### 2026-12-13 PT — integration baseline
