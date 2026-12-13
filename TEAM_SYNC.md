@@ -229,6 +229,8 @@ Or `{}` if there is no playbook file.
 
 - 2026-12-13 ~1:05 PM PT (Harry side, harry/any-task): (1) planner now refuses payment/rent/bill/money-transfer requests up front (en/es/pa Gurmukhi + romanized), intent "unsafe", before any model call. (2) engine._plan_policy now builds Policy(task_type, run_id, domains=doms) + check_task() so plan domains go through danaryoo's vetting. Merged origin/dana/any-task-support into harry/any-task (only TEAM_SYNC.md conflicted; kept both sides). Live runs: Quest (Irvine 92618) review_ready verified; USPS tracking and Target store hours answered; DMV and passport honestly failed (agent stuck on the location page / USPS form), see report.
 
+- 2026-12-13 ~12:51 PT: @danaryoo, dependency-only fix Harry asked for: added `python-multipart` to `requirements.txt` and one line to `dependencies` in your `pyproject.toml` (`"python-multipart>=0.0.18,<1"`). FastAPI needs it for the `File`/`Form` params of `POST /api/transcribe`; without it a fresh install failed at `import app.server`. No code or API change; `uv sync` only gains that package and `backend.main` still imports. Commit 267a88e on `harry/fix-python-multipart`.
+
 ## danaryoo side log
 
 ## Open questions
