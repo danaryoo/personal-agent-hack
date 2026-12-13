@@ -9,6 +9,7 @@ dependencies = [
   "opentelemetry-api>=1.30,<2",
   "opentelemetry-propagator-b3>=1.30,<2",
   "python-dotenv>=1.0,<2",
+  "python-multipart>=0.0.18,<1",
   "pydantic>=2.10,<3",
   "smolmachines>=1.40,<2",
   "traceroot>=0.5,<1",

@@ -220,6 +220,8 @@ Or `{}` if there is no playbook file.
 
 - 2026-12-13 ~12:42 PT: @danaryoo, Harry approved a one-line fix to backend/main.py http_error_handler recursion (404s were 500s); commit 1bb517b, merged 9d5e687.
 
+- 2026-12-13 ~12:51 PT: @danaryoo, dependency-only fix Harry asked for: added `python-multipart` to `requirements.txt` and one line to `dependencies` in your `pyproject.toml` (`"python-multipart>=0.0.18,<1"`). FastAPI needs it for the `File`/`Form` params of `POST /api/transcribe`; without it a fresh install failed at `import app.server`. No code or API change; `uv sync` only gains that package and `backend.main` still imports. Commit 267a88e on `harry/fix-python-multipart`.
+
 ## danaryoo side log
 
 ## Open questions
