@@ -218,6 +218,8 @@ Or `{}` if there is no playbook file.
 
 - 2026-12-13 ~12:30 PT: merged harry/voice-errand-agent a22b6bd into main (merge 2120c7d; slot re-pick + failed-run UI); live English retest run 8c94ff79 verified 46.8 s.
 
+- 2026-12-13 ~12:42 PT: @danaryoo, Harry approved a one-line fix to backend/main.py http_error_handler recursion (404s were 500s); commit 1bb517b, merged 9d5e687.
+
 ## danaryoo side log
 
 ## Open questions
