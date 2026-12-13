@@ -101,6 +101,12 @@ async def structured_request_log(request, call_next):
         rec = {"ts": _dt.now().astimezone().isoformat(timespec="milliseconds"), "path": path, "ip": _client_ip(request),
                "session": sid, "lang": lang, "lock": lock, "slots": slots, "place": place, "task_type": task,
                "status": response.status_code, "ms": int((time.perf_counter() - t0) * 1000)}
+        if path == "/api/plan":
+            rec["say"] = str(out.get("say") or "")[:120]
+            rec["intent"] = out.get("intent")
+            rec["next_action"] = ("run" if out.get("intent") == "confirm" else "review" if out.get("ready")
+                                  else "ask" if out.get("intent") in ("collecting", "missing_required") else out.get("intent"))
+            rec["refused"] = out.get("refused")
         REQ_LOG.info("REQ " + json.dumps(rec, ensure_ascii=False))
         return new
     except Exception:  # noqa: BLE001
@@ -601,7 +607,7 @@ class RealtimeIn(BaseModel):
     lock: bool = False
 
 
-PA_STT_PROMPT = "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script."
+PA_STT_PROMPT = "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script. Likely words: Kerman, Fresno."
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1")
 REALTIME_LANG_RULE = ("Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English "
                       "unless they do. Detect the language from their speech every turn; there is no language picker.")

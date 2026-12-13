@@ -350,7 +350,9 @@ async function handleUserTurn(text){
   const j = await planTurn(text, "auto");
   chat("sys", "plan → " + (j.intent || "") + (j.next_field ? " (" + j.next_field + ")" : ""));
   speakExact(j.say || j.restatement || "");
-  if (j.intent === "confirm" && j.fields && j.fields.allowed) await toolRun({});
+  // a spoken yes to the review summary starts the run even if the planner did not label it "confirm"
+  const yesToSummary = YES.test(text) && text.trim().split(/\s+/).length <= 4 && j.ready;
+  if ((j.intent === "confirm" || yesToSummary) && j.fields && j.fields.allowed) await toolRun({});
 }
 function sayToAgent(text){ /* legacy no-op: the voice never improvises */ }
 
@@ -422,7 +424,7 @@ async function startCall(){
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     const trLang = tok.body.transcription_language || null;
-    const trCfg = LOCK ? Object.assign({model:"gpt-4o-mini-transcribe"}, trLang ? {language: trLang} : {}, {prompt: LOCK === "pa" ? "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script." : "The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."})
+    const trCfg = LOCK ? Object.assign({model:"gpt-4o-mini-transcribe"}, trLang ? {language: trLang} : {}, {prompt: LOCK === "pa" ? "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script. Likely words: Kerman, Fresno." : "The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."})
       : {model:"gpt-4o-mini-transcribe", prompt:"Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."};
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: [], tool_choice:"none",
       audio:{input:{transcription: trCfg, turn_detection:{type:"server_vad", create_response:false}}}}}); window.__events.push({connected: true}); };

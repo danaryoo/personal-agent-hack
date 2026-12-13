@@ -12,6 +12,7 @@ intent: smalltalk | need_task | collecting | ready | confirm | unsafe
 from __future__ import annotations
 import logging, os
 import re
+import difflib
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
 
@@ -411,9 +412,13 @@ AREA = {  # city (lower) -> (street address, ZIP, phone area code)
     "san diego": ("100 Test Street", "92101", "619"), "bakersfield": ("100 Test Street", "93301", "661"),
     "modesto": ("100 Test Street", "95354", "209"), "stockton": ("100 Test Street", "95202", "209"),
     "anaheim": ("100 Test Street", "92805", "714"), "santa ana": ("100 Test Street", "92701", "714"),
+    "kerman": ("100 Test Street", "93630", "559"), "clovis": ("100 Test Street", "93612", "559"),
+    "madera": ("100 Test Street", "93637", "559"), "sanger": ("100 Test Street", "93657", "559"),
+    "selma": ("100 Test Street", "93662", "559"), "reedley": ("100 Test Street", "93654", "559"),
+    "visalia": ("100 Test Street", "93291", "559"),
     "long beach": ("100 Test Street", "90802", "562"), "riverside": ("100 Test Street", "92501", "951"),
 }
-ZIP_AREA = {"937": ("Fresno", "559"), "941": ("San Francisco", "415"), "926": ("Irvine", "949"), "927": ("Santa Ana", "714"),
+ZIP_AREA = {"936": ("Kerman", "559"), "932": ("Visalia", "559"), "937": ("Fresno", "559"), "941": ("San Francisco", "415"), "926": ("Irvine", "949"), "927": ("Santa Ana", "714"),
             "900": ("Los Angeles", "213"), "958": ("Sacramento", "916"), "951": ("San Jose", "408"), "946": ("Oakland", "510"),
             "921": ("San Diego", "619"), "933": ("Bakersfield", "661"), "953": ("Modesto", "209"), "952": ("Stockton", "209"),
             "928": ("Anaheim", "714"), "908": ("Long Beach", "562"), "925": ("Riverside", "951")}
@@ -552,6 +557,10 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                 except Exception as e:  # noqa: BLE001
                     out["planner_error"] = str(e)[:160]
             unsafe_by_model = bool(f_saf.result()) if f_saf is not None else False
+    _harm_words = bool(PAY_RE.search(" ".join(str(u) for u in utterances)) or UNSAFE_RE.search(" ".join(str(u) for u in utterances)))
+    if unsafe_by_model and not _harm_words and (task_type in ("quest", "generic", "dmv", "passport", "store_hours", "package_tracking") or keyword_task(alltext)):
+        out["safety_overruled"] = "classifier said unsafe but no payment/credential words; errand continues"
+        unsafe_by_model = False
     if unsafe_by_model:
         out.update(intent="unsafe", task_type=None, refused="classifier", say=loc(PAY_REFUSE)); return out
     if ex is None:
@@ -565,6 +574,9 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         elif not confident and not (hint and len(last.split()) <= 3):
             lang = ml          # Latin-script languages: trust the model
         out["language"] = lang
+    if ex.get("intent") == "unsafe" and not _harm_words and (task_type or keyword_task(alltext) or ex.get("task_type") in ALLOWED_TASKS or ex.get("task_type") == "generic"):
+        out["safety_overruled"] = "extractor said unsafe but no payment/credential words; errand continues"
+        ex["intent"] = "errand"
     if ex.get("intent") == "unsafe":
         out.update(intent="unsafe", task_type=None, refused="model", say=ex.get("reply") or loc(PAY_REFUSE))
         out["script"] = out.get("script") or _script(); return out
@@ -581,6 +593,11 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             out.update(intent="need_task", say=ex.get("reply") or loc(CLARIFY))
         return out
     # merge newly said values (never invented: digit/email checks against the user's own words)
+    if demo and tt in ("quest", "dmv", "passport") and str(vals.get("city") or "").strip()             and str(vals.get("city")).strip().lower() not in AREA and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "").strip()):
+        _lw = last.strip(" .,!?").lower()
+        _new = _lw.title() if _lw in AREA else (str((ex.get("values") or {}).get("city") or "").strip() or (last.strip(" .,!?") if len(last.split()) <= 3 and not re.search(r"\d", last) else ""))
+        if _new and _new.lower() != str(vals["city"]).strip().lower() and not (YES.search(last) or YES_INTL.search(last) or _SHORT_NO.match(last)):
+            vals["city"] = _new; vals.pop("suggested_city", None); out.setdefault("changed", []).append("city")   # a corrected city replaces the misheard one
     for k, val in (ex.get("values") or {}).items():
         if val in (None, "", "null"):
             continue
@@ -693,6 +710,40 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             vals["city"] = ZIP_AREA[z5[:3]][0]; out.setdefault("filled_from_zip", []).append("city")
         if str(vals.get("city") or "").strip() and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
             _table_zip()
+    if demo and tt in ("quest", "dmv", "passport") and str(vals.get("city") or "").strip().isascii()             and str(vals.get("city")).strip().lower() not in AREA and str(vals.get("zip") or "").strip()             and difflib.get_close_matches(str(vals.get("city")).strip().lower(), list(AREA), n=1, cutoff=0.75)             and not re.search(r"(?<!\d)\d{5}(?!\d)", alltext):
+        vals.pop("zip", None); out["zip_dropped"] = "model ZIP for a city that is not in the table"   # let the clarify/fuzzy step decide
+    # unresolved city (misheard / not in the table, no ZIP): never refuse and never go to review without a ZIP.
+    # fuzzy-match a known city and ask "Did you mean X?"; otherwise ask for the city or ZIP again. After 2 asks, use the demo default (Irvine 92618).
+    if demo and tt in ("quest", "dmv", "passport"):
+        _city = str(vals.get("city") or "").strip()
+        _zipok = bool(re.fullmatch(r"\d{5}", str(vals.get("zip") or "").strip()))
+        _sug = str(vals.pop("suggested_city", "") or "")
+        if _city and not _zipok and _city.lower() not in AREA:
+            if _sug and (YES.search(last) or YES_INTL.search(last)) and len(last.split()) <= 4:
+                vals["city"] = _sug; vals["zip"] = AREA[_sug.lower()][1]; out["zip_source"] = "suggested"
+            else:
+                _m = difflib.get_close_matches(_city.lower(), list(AREA), n=1, cutoff=0.75) if _city.isascii() else []
+                _n = ask_n.get("loc_unresolved", 0)
+                if _n >= 2:
+                    vals["city"] = "Irvine"; vals["zip"] = "92618"; out["zip_source"] = "default_after_2_asks"
+                    out.setdefault("defaulted", []).append("location")
+                else:
+                    ask_n["loc_unresolved"] = _n + 1
+                    if _m:
+                        _name = _m[0].title()
+                        vals["suggested_city"] = _name
+                        _qt = {"en": "Did you mean {c}?", "pa": "ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ {c} ਸੀ?", "es": "¿Quiso decir {c}?", "ko": "{c} 말씀하신 건가요?"}
+                        qtext = _qt.get(out["language"], _qt["en"]).format(c=_name)
+                    else:
+                        _qt = {"en": "Sorry, I didn't catch the city. Which city or ZIP code should it be near?",
+                                     "pa": "ਮਾਫ਼ ਕਰਨਾ, ਮੈਨੂੰ ਸ਼ਹਿਰ ਸਮਝ ਨਹੀਂ ਆਇਆ। ਇਹ ਕਿਹੜੇ ਸ਼ਹਿਰ ਜਾਂ ZIP ਕੋਡ ਦੇ ਨੇੜੇ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ?",
+                                     "es": "Perdón, no entendí la ciudad. ¿Cerca de qué ciudad o código ZIP?",
+                                     "ko": "죄송해요, 도시를 알아듣지 못했어요. 어느 도시나 ZIP 코드 근처인가요?"}
+                        qtext = _qt.get(out["language"], _qt["en"])
+                    out.update(task_type=tt, collected=vals, intent="collecting", ready=False, next_field="city", next_question=qtext, say=qtext,
+                               asked_fields=["city"], missing_fields=["city"])
+                    out["script"] = out.get("script") or _script()
+                    return out
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
     if demo and tt in ("quest", "dmv", "passport") and (str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip()):
         missing = [f for f in missing if f not in ("zip", "city")]      # location already given: never ask for it again
