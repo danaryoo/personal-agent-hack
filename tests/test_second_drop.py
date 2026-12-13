@@ -50,7 +50,7 @@ class DemoPacing(unittest.TestCase):
         llm1 = llm_quest({})
         r = plan_turn(["I want a blood test"], language="en", llm=llm1, demo=True)
         self.assertEqual(r["intent"], "collecting")
-        self.assertEqual(set(r["asked_fields"]), {"zip", "city", "date_window", "time_of_day"})
+        self.assertEqual(set(r["asked_fields"]), {"zip", "city"})   # date/time are defaulted, never asked
         self.assertEqual(r["say"].count("?"), 1)
         loc = lambda place: {"city": "Irvine", "zip": "92618", "sure": True}
         r2 = plan_turn(["I want a blood test", "Irvine, tomorrow morning"], r["collected"], "en",
@@ -58,7 +58,7 @@ class DemoPacing(unittest.TestCase):
                        demo=True, locate=loc, asked_counts=r["asked"])
         self.assertTrue(r2["ready"], r2)
         self.assertEqual(r2["collected"]["zip"], "92618"); self.assertEqual(r2["collected"]["city"], "Irvine")
-        self.assertIn("saved info", r2["summary"]); self.assertIn("FAKE", r2["debug"])
+        self.assertIn("test info", r2["summary"]); self.assertIn("FAKE", r2["debug"])
         self.assertEqual(set(r2["fake_filled"]), {"address", "first_name", "last_name", "dob", "sex", "phone", "email", "insurance"})
         self.assertEqual(r2["collected"]["email"], "test@example.com")
 

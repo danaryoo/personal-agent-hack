@@ -57,6 +57,7 @@ class PlanIn(BaseModel):
     ready: bool | None = None            # the previous turn ended on the summary question
     asked: dict | None = None            # {field: times asked} echoed back from the previous response (no-loop guard)
     required: list | None = None         # previous required_fields (keeps a generic task's field list stable)
+    script: str | None = None            # session script ("roman" | "native" | "latin") echoed back from the previous response
 
 
 class RunIn(BaseModel):
@@ -111,7 +112,7 @@ PLAN_SYS = (
     "You are the planner for a voice errand agent used by non-technical immigrants. Each session starts BLANK: there is no "
     "default task, place or person. You get every user utterance so far (oldest first) and the values already collected.\n"
     "TRANSCRIPTS MAY BE GARBLED: speech-to-text often writes Punjabi, Hindi, Urdu and other languages as broken, misspelled romanized words or English look-alike words. Read them phonetically, infer the meaning, and report the language actually spoken, never en just because the letters are Latin. But if the utterance is normal, correctly spelled English (place names like Target, Irvine are English), the language is en. Sound out odd fragments and split or joined syllables: they are often the date, time-of-day, place or action words of that language (spoken words for morning/afternoon/evening, next week, tomorrow, to book, I want). When a fragment clearly sounds like such a word, fill that value.\n"
-    "0) understood: FIRST respell the LAST utterance word by word BY SOUND, as if you were listening to it. Speech-to-text mangles non-English words into English look-alike words, wrong word breaks and odd spellings (any language, but especially romanized Punjabi, Hindi, Urdu), so say each odd word aloud in your head with that language's accent and write the corrected sentence, romanized the way the user wrote it if they wrote Latin letters. Date and time-of-day words (next week, tomorrow, morning, afternoon, evening) and the action words are often hidden this way: decode them. Base every other field on this decoded sentence.\n"
+    "0) understood: FIRST respell the LAST utterance word by word BY SOUND, as if you were listening to it. Speech-to-text mangles non-English words into English look-alike words, wrong word breaks and odd spellings (any language, but especially romanized Punjabi, Hindi, Urdu), so say each odd word aloud in your head with that language's accent and write the corrected sentence, romanized the way the user wrote it if they wrote Latin letters. Date and time-of-day words (next week, tomorrow, morning, afternoon, evening) and the action words are often hidden this way: decode them. Base every other field on this decoded sentence. Do this for EVERY utterance in the list, not only the last: a detail stated earlier (even garbled) stays stated, so fill it again and never ask for it.\n"
     "1) language: ISO 639-1 code of the language of the LAST utterance (any language: ko, vi, tl, ar, hi, zh, es, pa, ...). "
     "If the last utterance mixes languages, give the main non-English one (e.g. Korean+English -> ko; Hindi+English -> hi; "
     "romanized or mixed Punjabi-English like 'mainu next week blood test karwana hai' -> pa). Pure English -> en.\n"
@@ -134,6 +135,7 @@ PLAN_SYS = (
     "7) If last_question_was_about_field is set, the LAST utterance is the user's answer to that question: put it in that field (a city name answers city, a street answers address, a name answers first_name/last_name) even if it is one word. "
     "9) review_pending: if true, the user just heard a review of the plan. If their message changes ANY detail (any language, any wording, e.g. 'make it afternoon', 'Tustin instead', 'tomorrow'), you MUST put the new value in values for exactly the field(s) they changed, overriding what is already_collected (a new city or place name -> values.city in English letters, zip null; a new ZIP -> values.zip; a new time of day -> values.time_of_day; a new day or week -> values.date_window; a new name, phone, email, etc. -> that field). Everything they did not mention stays null. If they just agree or say nothing new, return no values.\n"
     "10) Autonomy: ask only for what you cannot infer AND what would change the outcome. For package_tracking infer carrier from the tracking number's format or the user's words when you are sure. place (store_hours) = store name plus its city or ZIP; if the user gave a store with no location, leave place null.\n"
+    "11) already_collected holds what the user said earlier: keep it, and never treat a detail that is already there as missing. A person saying 'koi time hove' (any time is fine) is not stating a time; but a stated day/week or time of day, however garbled, must be filled.\n"
     "8) task_label: a short label of the task in the user's language.")
 
 
@@ -212,11 +214,11 @@ def _llm_locate(place: str) -> dict:
 TRANSLATE_SYS = ("You write the exact words a friendly voice agent says next to the user. You get the agent's intent as an English draft. "
                  "Say it naturally in the target language, the way a warm person would talk; rephrase freely, keep it short and spoken. "
                  "Ask only for what the draft asks for; add nothing new. Never drop a detail: when the draft lists values (place, ZIP, city, date, time, name, phone, email, address, insurance, website), every one of them must appear in your wording. If the user's own sample mixes languages or is romanized, mirror that "
-                 "style lightly (Punjabi -> Gurmukhi script unless the user only types romanized). Keep EXACTLY as written: numbers, dates, "
+                 "SCRIPT RULE: reply in the SAME script the user used (see script_rule): romanized Latin letters in -> romanized Latin letters out; native script in -> native script out. Keep EXACTLY as written: numbers, dates, "
                  "times, ZIP codes, street addresses, names, emails, website domains and phone numbers. Output only the words to say.")
 
 
-def _llm_translate(text: str, lang: str, sample: str = "") -> str:
+def _llm_translate(text: str, lang: str, sample: str = "", script: str | None = None) -> str:
     key = os.getenv("OPENAI_API_KEY")
     if not key:
         raise RuntimeError("no OPENAI_API_KEY")
@@ -225,6 +227,8 @@ def _llm_translate(text: str, lang: str, sample: str = "") -> str:
                    json={"model": TRANSLATE_MODEL, "temperature": 0,
                          "messages": [{"role": "system", "content": TRANSLATE_SYS},
                                       {"role": "user", "content": json.dumps({"target_language": lang, "user_sample": sample[:200],
+                                                                              "script_rule": {"roman": "The user wrote/spoke in Latin letters (romanized). Write the reply in Latin letters too (romanized), NOT in the native script.",
+                                                                                              "native": "The user wrote in the language's native script. Write the reply in that native script."}.get(script or "", "Match the script of the user's sample."),
                                                                               "message": text}, ensure_ascii=False)}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "t", "strict": True, "schema": {
                              "type": "object", "additionalProperties": False, "required": ["translation"],
@@ -236,16 +240,17 @@ def _llm_translate(text: str, lang: str, sample: str = "") -> str:
 class TranslateIn(BaseModel):
     text: str
     language: str
+    script: str | None = None
 
 
 @app.post("/api/translate")
 def api_translate(body: TranslateIn):
     """Our-side wrapper so status/review text can be spoken in the run's language (backup mode)."""
     lang = planner.norm_code(body.language) or "en"
-    if lang == "en" or not body.text.strip() or not os.getenv("OPENAI_API_KEY") or os.getenv("PLAN_STUB") == "1":
+    if (lang == "en" and body.script != "roman") or not body.text.strip() or not os.getenv("OPENAI_API_KEY") or os.getenv("PLAN_STUB") == "1":
         return {"text": body.text, "language": lang, "translated": False}
     try:
-        return {"text": _llm_translate(body.text, lang), "language": lang, "translated": True}
+        return {"text": _llm_translate(body.text, lang, "", body.script), "language": lang, "translated": True}
     except Exception as e:  # noqa: BLE001
         return {"text": body.text, "language": lang, "translated": False, "error": str(e)[:120]}
 
@@ -260,7 +265,8 @@ def api_plan(body: PlanIn):
     p = planner.plan_turn(utter, body.collected, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
                           ready_before=bool(body.ready), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
-                          demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None)
+                          demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
+                          script_hint=body.script)
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
     vals = p["collected"]

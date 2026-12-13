@@ -158,9 +158,9 @@ window.__events = [];   // for automated tests
 const TL = () => T[lang] || T.en;   // fixed UI labels exist for a few languages; anything else falls back to English labels
 const ML = () => MILE[lang] || MILE.en;
 function langName(){ try { return new Intl.DisplayNames(["en"], {type: "language"}).of(lang) || lang; } catch(e){ return lang; } }
-const LANG_NOTE_FN = () => " (SAY THIS IN " + langName().toUpperCase() + " [" + lang + "], the language the user last spoke; if they mixed languages, mirror their mix; never switch to English unless they do. Keep dates, times, numbers, names and street addresses exactly as given.)";
-async function toLang(text){ if (!text || lang === "en") return text;   // our-side translation for backup-mode speech in any language
-  try { const r = await api("/api/translate", {text, language: lang}); return (r.body && r.body.text) || text; } catch(e){ return text; } }
+const LANG_NOTE_FN = () => " (SAY THIS IN " + langName().toUpperCase() + " [" + lang + "], the language the user last spoke; if they mixed languages, mirror their mix; never switch to English unless they do." + (ps.script === "roman" ? " Use Latin letters (romanized), the same script the user used, not the native script." : ps.script === "native" ? " Use the language's native script, the same script the user used." : "") + " Keep dates, times, numbers, names and street addresses exactly as given.)";
+async function toLang(text){ if (!text || (lang === "en" && ps.script !== "roman")) return text;   // our-side translation for backup-mode speech in any language
+  try { const r = await api("/api/translate", {text, language: lang, script: ps.script}); return (r.body && r.body.text) || text; } catch(e){ return text; } }
 function setLang(l){ lang = l || "en"; const t = TL() || T.en;
   $("title").textContent = t.title; $("talk").textContent = rtOn ? t.hang : t.talk; $("mic").textContent = t.mic; $("micHint").textContent = t.hint; $("txt").placeholder = t.ph;
   $("youSaidL").textContent = t.said; $("runBtn").textContent = t.run; $("reviewL").textContent = t.review;
@@ -184,7 +184,7 @@ function responseEnded(){ respActive = false; if (respQueued) { const q = respQu
 
 function instructions(){
   return "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
-  "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
+  "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. SCRIPT: use the same script the user used: if they speak or write Punjabi, Hindi, Urdu etc. in Latin letters (romanized), answer in Latin letters too, not the native script; if they use the native script, answer in the native script. Keep that script for short replies. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
   "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
   "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
   "2) Then say the 'say' text it returns, naturally, in the user's language, and nothing more: one question at a time. For small talk, answer briefly and offer help.\n" +
@@ -226,15 +226,15 @@ function showReview(s){ const rd = s.review_details || {}, t = TL();
   if (!rtOn) gate = 2; }
 
 let lastUserText = "";
-let ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: null};   // this session's planner state (blank at start)
+let ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: null, script: null};   // this session's planner state (blank at start)
 let lastUserUsed = true;
-function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: keep}; plan = null; }
+function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: keep, script: ps.script || null}; plan = null; }
 async function planTurn(said, langHint){
   const hint = ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
-  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required});
+  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required, script: ps.script || null});
   const j = r.body || {};
   ps.history.push(said); ps.collected = j.collected || ps.collected; ps.task_type = j.task_type || ps.task_type; ps.ready = !!j.ready; ps.lang = j.language || ps.lang;
-  ps.asked = j.asked || ps.asked; ps.required = (j.required_fields && j.required_fields.length) ? j.required_fields : ps.required;
+  ps.asked = j.asked || ps.asked; ps.script = j.script || ps.script; ps.required = (j.required_fields && j.required_fields.length) ? j.required_fields : ps.required;
   if (j.language) setLang(j.language);
   plan = j; return j; }
 async function toolPlan(a){
