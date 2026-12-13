@@ -10,6 +10,7 @@ Returns {intent, language, task_type, required_fields, collected, missing_fields
 intent: smalltalk | need_task | collecting | ready | confirm | unsafe
 """
 from __future__ import annotations
+import logging
 import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
@@ -384,6 +385,9 @@ Q_SITE = {"en": "Which website should I use?", "es": "\u00bfQu\u00e9 sitio web u
           "pa": "\u0a15\u0a3f\u0a39\u0a5c\u0a40 \u0a35\u0a48\u0a71\u0a2c\u0a38\u0a3e\u0a08\u0a1f \u0a35\u0a30\u0a24\u0a3e\u0a02?"}
 
 
+_log = logging.getLogger("errand.planner")
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
               asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None) -> dict:
@@ -437,7 +441,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
 
     def _call_llm():
         return llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
-                    "asked_field": _asked(task_type, vals, demo)})
+                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type)})
 
     def _call_safety():
         try:
@@ -487,13 +491,23 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         return out
     # merge newly said values (never invented: digit/email checks against the user's own words)
     for k, val in (ex.get("values") or {}).items():
-        if val in (None, "", "null") or k in vals:
+        if val in (None, "", "null"):
             continue
+        if k in vals:
+            if not (ready_before and task_type) or str(vals[k]).strip().lower() == str(val).strip().lower():
+                continue                      # at review the user may change any one detail; otherwise never overwrite
+            out.setdefault("changed", []).append(k)
         if not _seen(val, alltext) and not (k == "zip" and tt == "quest" and (ex.get("values") or {}).get("city")):
             out.setdefault("rejected_values", []).append(k); continue         # a ZIP the model derived from a stated city is allowed
         vals[k] = norm_date_window(val) if k == "date_window" else str(val).strip()
         if vals[k] is None:
             vals.pop(k)
+    if out.get("changed"):          # one spoken change: keep everything else; a changed city/ZIP makes its pair stale
+        old = collected or {}
+        if "city" in out["changed"] and "zip" not in out["changed"] and vals.get("zip") == old.get("zip"):
+            vals.pop("zip", None)
+        if "zip" in out["changed"] and "city" not in out["changed"] and vals.get("city") == old.get("city"):
+            vals.pop("city", None)
     asked = _asked(task_type, collected or {}, demo) if task_type else None
     if asked and asked not in vals and tt == task_type and len(utterances) > 1 and not (YES.search(last) or YES_INTL.search(last)):
         det = det_answer(asked, last)
@@ -528,6 +542,11 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if demo and tt in DEMO_CRITICAL:
         req = list(DEMO_CRITICAL[tt])
         fake_filled = [f for f in req_all if f not in req and f in SLOT_DEFAULTS]     # candidates; applied only once the review is ready
+    if tt == "generic":      # infer instead of asking: the model's sensible defaults fill what it can; the rest is ONE question
+        dflt = {f["name"]: f.get("default") for f in (ex.get("extra_fields") or []) if f.get("name") and f.get("default")}
+        for f in req:
+            if not str(vals.get(f) or "").strip() and dflt.get(f):
+                vals[f] = str(dflt[f]); out.setdefault("inferred", []).append(f)
     # no loops: a field asked twice already gets a sensible default, or is reported once and then skipped
     for f in [f for f in req if not str(vals.get(f) or "").strip() and ask_n.get(f, 0) >= 2]:
         if f in SLOT_DEFAULTS:
@@ -547,6 +566,12 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         ask_n[f] = ask_n.get(f, 0) + 1
         msg = loc(STILL_NEED, field=f.replace("_", " ")) if ask_n[f] == 3 else loc(OFFER_ELSE)
         out.update(intent="missing_required", next_field=None, next_question=None, say=msg); return out
+    if missing and demo and tt == "generic" and len(missing) > 1:
+        for f in missing:
+            ask_n[f] = ask_n.get(f, 0) + 1
+        qtext = loc({"en": "Just a few things: " + ", and ".join(("what is the " + f.replace("_", " ")) for f in missing) + "?"})
+        out.update(intent="collecting", next_field=missing[0], next_question=qtext, say=qtext, asked_fields=list(missing))
+        return out
     if missing and demo and tt in DEMO_CRITICAL:
         # one natural turn for everything still needed (the model phrases it in the user's language)
         for f in missing:
@@ -583,8 +608,11 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         for f in fake_filled:
             if not str(vals.get(f) or "").strip():
                 vals[f] = SLOT_DEFAULTS[f]
-        fake_filled = [f for f in fake_filled if vals.get(f) == SLOT_DEFAULTS[f]]      # still the fake default = test data
+        fake_filled = [f for f in fake_filled if vals.get(f) == SLOT_DEFAULTS[f]]      # still the saved (demo) profile value
         out["fake_filled"] = fake_filled
+        out["profile_filled"] = fake_filled
+        out["debug"] = "saved-profile fields " + ",".join(fake_filled) + " are FAKE demo test data (nothing real is used)"
+        _log.info("plan: %s", out["debug"])
     label_en = LABELS.get(tt, {}).get("en") or ex.get("task_label") or "the task"
     details = ", ".join(f"{k.replace('_', ' ')}: {vals[k]}" for k in req)
     if fake_filled:
@@ -593,7 +621,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         names = " ".join(str(vals[f]) for f in ("first_name", "last_name") if f in fake_filled)
         bits = ([f"name {names}"] if names else []) + [f"{nice[f]} {vals[f]}" for f in fake_filled if f in nice and f not in ("first_name", "last_name")]
         if bits:
-            details += ". The rest is clearly fake test data: " + ", ".join(bits)
+            details += ". I'm using your saved info for the rest: " + ", ".join(bits)
     tmpl = INFO_READY if tt in INFO_TYPES else SUMMARY
     fmt = {"label": label_en, "details": details, "domains": ", ".join(domains)}
     table = {"en": tmpl["en"].format(**fmt)}

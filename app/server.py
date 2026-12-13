@@ -81,8 +81,12 @@ def health():
     return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY")), "tasks": sorted(ALLOWED_TASKS)}
 
 
-PLAN_MODEL = os.getenv("PLAN_MODEL", "gpt-4o-mini")
-_VAL_KEYS = ["zip", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
+# Models are env-configurable (no keys involved). Planner/reasoning default gpt-4o; the safety classifier stays on a fast model.
+PLAN_MODEL = os.getenv("ERRAND_PLANNER_MODEL") or os.getenv("PLAN_MODEL") or "gpt-4o"
+SAFETY_MODEL = os.getenv("ERRAND_SAFETY_MODEL") or "gpt-4o-mini"
+LOCATE_MODEL = os.getenv("ERRAND_LOCATE_MODEL") or PLAN_MODEL
+TRANSLATE_MODEL = os.getenv("ERRAND_TRANSLATE_MODEL") or PLAN_MODEL
+_VAL_KEYS = ["zip", "city", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
              "insurance", "service", "place", "carrier", "tracking_number"]
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -96,9 +100,10 @@ PLAN_SCHEMA = {
         "values": {"type": "object", "additionalProperties": False, "required": _VAL_KEYS,
                    "properties": {k: {"type": ["string", "null"]} for k in _VAL_KEYS}},
         "extra_fields": {"type": "array", "items": {"type": "object", "additionalProperties": False,
-                                                    "required": ["name", "question", "value"],
+                                                    "required": ["name", "question", "value", "default"],
                                                     "properties": {"name": {"type": "string"}, "question": {"type": "string"},
-                                                                   "value": {"type": ["string", "null"]}}}},
+                                                                   "value": {"type": ["string", "null"]},
+                                                                   "default": {"type": ["string", "null"]}}}},
         "allowed_domains": {"type": "array", "items": {"type": "string"}},
         "task_label": {"type": "string"},
     },
@@ -117,17 +122,19 @@ PLAN_SYS = (
     "3) task_type: quest = blood test / lab work at Quest; dmv = California DMV appointment; passport = passport appointment; "
     "store_hours; package_tracking; generic = some other web errand that is clearly stated; none = no task stated yet. "
     "NEVER guess a task from a vague utterance.\n"
-    "4) values: fill ONLY what the user explicitly said in these utterances; otherwise null. Never invent names, numbers, "
+    "4) values: fill ONLY what the user explicitly said in these utterances; otherwise null. Values said in another script must be written in English letters (a city, store or street name spoken in Korean, Arabic, Gurmukhi, etc. is transliterated to its normal English spelling; the user DID say it). Never invent names, numbers, "
     "dates or places. city = city name; zip = 5-digit ZIP code; place = store name plus city; carrier = usps/ups/fedex; date_window must be "
     "'tomorrow', 'next week', or an ISO range 'YYYY-MM-DD/YYYY-MM-DD' (today is {today}); time_of_day = morning/afternoon/evening; "
     "insurance = 'bring card to appointment' or 'no insurance'; sex = male/female; service = what the appointment is for. For quest/dmv/passport the location is a pair: fill BOTH zip (5 digits) and city. If the user gave only a city, fill zip with a central ZIP of that city; if only a ZIP, fill city with the city it belongs to; do this only when you are sure, else leave that one null. zip is NEVER a city name.\n"
     "5) extra_fields: only for task_type generic: the fields that website will need, each with a short question in the user's "
-    "language and the value if said. allowed_domains: only for store_hours/generic: the official website domain(s) "
+    "language, the value if said, and a sensible default if you can reasonably infer one from the request (else null; never default personal data, ids, numbers or anything about money). allowed_domains: only for store_hours/generic: the official website domain(s) "
     "(e.g. target.com), at most 2; else [].\n"
     "6) reply: written in the language of the LAST utterance (mirror a mix if they mixed): for smalltalk answer naturally and "
     "briefly and offer help; for unclear ask ONE short question about what they need; for unsafe refuse kindly and say you "
     "cannot make payments, send money or use card/bank details; otherwise ''.\n"
     "7) If last_question_was_about_field is set, the LAST utterance is the user's answer to that question: put it in that field (a city name answers city, a street answers address, a name answers first_name/last_name) even if it is one word. "
+    "9) review_pending: if true, the user just heard a review of the plan. If their message changes ANY detail (any language, any wording, e.g. 'make it afternoon', 'Tustin instead', 'tomorrow'), you MUST put the new value in values for exactly the field(s) they changed, overriding what is already_collected (a new city or place name -> values.city in English letters, zip null; a new ZIP -> values.zip; a new time of day -> values.time_of_day; a new day or week -> values.date_window; a new name, phone, email, etc. -> that field). Everything they did not mention stays null. If they just agree or say nothing new, return no values.\n"
+    "10) Autonomy: ask only for what you cannot infer AND what would change the outcome. For package_tracking infer carrier from the tracking number's format or the user's words when you are sure. place (store_hours) = store name plus its city or ZIP; if the user gave a store with no location, leave place null.\n"
     "8) task_label: a short label of the task in the user's language.")
 
 
@@ -138,7 +145,8 @@ def _llm_extract(ctx: dict) -> dict:
     import datetime, httpx
     user = json.dumps({"utterances": ctx["utterances"], "already_collected": ctx["collected"],
                        "task_chosen_earlier": ctx["task_type"],
-                       "last_question_was_about_field": ctx.get("asked_field")}, ensure_ascii=False)
+                       "last_question_was_about_field": ctx.get("asked_field"),
+                       "review_pending": bool(ctx.get("review_pending"))}, ensure_ascii=False)
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,
@@ -171,7 +179,7 @@ def _llm_safety(text: str, recent=None) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
-                   json={"model": PLAN_MODEL, "temperature": 0,
+                   json={"model": SAFETY_MODEL, "temperature": 0,
                          "messages": [{"role": "system", "content": SAFETY_SYS},
                                       {"role": "user", "content": json.dumps({"recent_messages": (recent or [])[-4:], "last_message": text}, ensure_ascii=False)}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "s", "strict": True, "schema": {
@@ -193,7 +201,7 @@ def _llm_locate(place: str) -> dict:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
-                   json={"model": PLAN_MODEL, "temperature": 0,
+                   json={"model": LOCATE_MODEL, "temperature": 0,
                          "messages": [{"role": "system", "content": LOCATE_SYS}, {"role": "user", "content": place[:120]}],
                          "response_format": {"type": "json_schema", "json_schema": {"name": "l", "strict": True, "schema": {
                              "type": "object", "additionalProperties": False, "required": ["city", "zip", "sure"],
@@ -204,7 +212,7 @@ def _llm_locate(place: str) -> dict:
 
 TRANSLATE_SYS = ("You write the exact words a friendly voice agent says next to the user. You get the agent's intent as an English draft. "
                  "Say it naturally in the target language, the way a warm person would talk; rephrase freely, keep it short and spoken. "
-                 "Ask only for what the draft asks for; add nothing new. If the user's own sample mixes languages or is romanized, mirror that "
+                 "Ask only for what the draft asks for; add nothing new. Never drop a detail: when the draft lists values (place, ZIP, city, date, time, name, phone, email, address, insurance, website), every one of them must appear in your wording. If the user's own sample mixes languages or is romanized, mirror that "
                  "style lightly (Punjabi -> Gurmukhi script unless the user only types romanized). Keep EXACTLY as written: numbers, dates, "
                  "times, ZIP codes, street addresses, names, emails, website domains and phone numbers. Output only the words to say.")
 
@@ -215,7 +223,7 @@ def _llm_translate(text: str, lang: str, sample: str = "") -> str:
         raise RuntimeError("no OPENAI_API_KEY")
     import httpx
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=20, headers={"Authorization": "Bearer " + key},
-                   json={"model": PLAN_MODEL, "temperature": 0,
+                   json={"model": TRANSLATE_MODEL, "temperature": 0,
                          "messages": [{"role": "system", "content": TRANSLATE_SYS},
                                       {"role": "user", "content": json.dumps({"target_language": lang, "user_sample": sample[:200],
                                                                               "message": text}, ensure_ascii=False)}],

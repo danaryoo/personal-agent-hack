@@ -58,7 +58,7 @@ class DemoPacing(unittest.TestCase):
                        demo=True, locate=loc, asked_counts=r["asked"])
         self.assertTrue(r2["ready"], r2)
         self.assertEqual(r2["collected"]["zip"], "92618"); self.assertEqual(r2["collected"]["city"], "Irvine")
-        self.assertIn("fake test data", r2["summary"])
+        self.assertIn("saved info", r2["summary"]); self.assertIn("FAKE", r2["debug"])
         self.assertEqual(set(r2["fake_filled"]), {"address", "first_name", "last_name", "dob", "sex", "phone", "email", "insurance"})
         self.assertEqual(r2["collected"]["email"], "test@example.com")
 
@@ -171,6 +171,93 @@ class LiveClassifier(unittest.TestCase):
         for u in self.OK:
             with self.subTest(u=u):
                 self.assertNotEqual(plan_turn([u], **live_kw())["intent"], "unsafe")
+
+
+class Autonomy(unittest.TestCase):
+    """Correct one field at review with one spoken change; nothing else is re-asked."""
+    LOC = staticmethod(lambda place: {"city": "Tustin", "zip": "92780", "sure": True} if "Tustin" in place else {"city": "Irvine", "zip": "92618", "sure": True})
+
+    def _review(self):
+        return plan_turn(["blood test next week morning in Irvine"], language="en", demo=True, locate=self.LOC,
+                         llm=llm_quest({"city": "Irvine", "date_window": "next week", "time_of_day": "morning"}))
+
+    def test_change_time_of_day_at_review(self):
+        r = self._review(); self.assertTrue(r["ready"])
+        r2 = plan_turn(["blood test next week morning in Irvine", "make it afternoon"], r["collected"], "en", task_type="quest", ready_before=True,
+                       demo=True, locate=self.LOC, llm=llm_quest({"time_of_day": "afternoon"}))
+        self.assertTrue(r2["ready"]); self.assertEqual(r2["intent"], "ready"); self.assertEqual(r2["changed"] if "changed" in r2 else None, ["time_of_day"])
+        self.assertEqual(r2["collected"]["time_of_day"], "afternoon"); self.assertEqual(r2["collected"]["city"], "Irvine")
+        self.assertEqual(r2["collected"]["zip"], r["collected"]["zip"]); self.assertIn("afternoon", r2["summary"])
+
+    def test_change_city_refreshes_zip_and_nothing_else(self):
+        r = self._review()
+        r2 = plan_turn(["x", "Tustin instead"], r["collected"], "en", task_type="quest", ready_before=True, demo=True, locate=self.LOC,
+                       llm=llm_quest({"city": "Tustin"}))
+        self.assertTrue(r2["ready"]); self.assertEqual((r2["collected"]["city"], r2["collected"]["zip"]), ("Tustin", "92780"))
+        self.assertEqual(r2["collected"]["time_of_day"], "morning"); self.assertEqual(r2["collected"]["first_name"], "Test")
+
+    def test_no_overwrite_before_review(self):
+        r = plan_turn(["blood test next week morning in Irvine"], language="en", demo=True, locate=self.LOC,
+                      llm=llm_quest({"city": "Irvine", "date_window": "next week", "time_of_day": "morning"}))
+        r2 = plan_turn(["x", "y"], r["collected"], "en", task_type="quest", ready_before=False, demo=True, locate=self.LOC, llm=llm_quest({"time_of_day": "evening"}))
+        self.assertEqual(r2["collected"]["time_of_day"], "morning")
+
+
+@needs_model
+class LiveCorrections(unittest.TestCase):
+    FLOWS = {"pa": (["\u0a2e\u0a48\u0a28\u0a42\u0a70 \u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30\u0a47 \u0a16\u0a42\u0a28 \u0a26\u0a3e \u0a1f\u0a48\u0a38\u0a1f \u0a15\u0a30\u0a35\u0a3e\u0a09\u0a23\u0a3e \u0a39\u0a48", "\u0a07\u0a30\u0a35\u0a3f\u0a28"],
+                    [("\u0a26\u0a41\u0a2a\u0a39\u0a3f\u0a30 \u0a28\u0a42\u0a70 \u0a15\u0a30 \u0a26\u0a3f\u0a13", "time_of_day", "afternoon"), ("\u0a1f\u0a38\u0a1f\u0a3f\u0a28 \u0a35\u0a3f\u0a71\u0a1a \u0a15\u0a30 \u0a26\u0a3f\u0a13", "city", "Tustin")], GURMUKHI),
+             "ko": (["\ub2e4\uc74c \uc8fc \uc544\uce68\uc5d0 \ud608\uc561 \uac80\uc0ac \ubc1b\uace0 \uc2f6\uc5b4\uc694", "\uc5b4\ubc14\uc778"],
+                    [("\uc624\ud6c4\ub85c \ubc14\uafd4\uc918", "time_of_day", "afternoon"), ("\ud130\uc2a4\ud2f4\uc73c\ub85c \ubc14\uafd4\uc918", "city", "Tustin")], HANGUL)}
+
+    def test_one_spoken_change(self):
+        for lang, (turns, fixes, script) in self.FLOWS.items():
+            hist, col, ln, asked, req = [], {}, "auto", {}, None
+            tt, ready = None, False
+            for u in turns:
+                j = plan_turn(hist + [u], col, ln, task_type=tt, ready_before=ready, asked_counts=asked, required_prev=req, **live_kw())
+                hist, col, tt, ready, asked, req, ln = hist + [u], j["collected"], j["task_type"] or tt, j["ready"], j.get("asked") or {}, j.get("required_fields") or req, j["language"]
+            self.assertTrue(ready, (lang, j["say"]))
+            for u, field, want in fixes:
+                with self.subTest(lang=lang, u=u):
+                    before = dict(col)
+                    j = plan_turn(hist + [u], col, ln, task_type=tt, ready_before=True, asked_counts=asked, required_prev=req, **live_kw())
+                    print("\nFIX", lang, u, "->", j["intent"], j.get("changed"), "|", j["say"])
+                    self.assertEqual(j["intent"], "ready"); self.assertRegex(j["say"], script)
+                    self.assertEqual(j["collected"][field].lower(), want.lower())
+                    for k in ("first_name", "dob", "date_window", "email"):
+                        self.assertEqual(j["collected"][k], before[k])
+                    if field == "city":
+                        self.assertNotEqual(j["collected"]["zip"], before["zip"]); self.assertRegex(j["collected"]["zip"], r"^\d{5}$")
+                    else:
+                        self.assertEqual(j["collected"]["zip"], before["zip"])
+                    hist, col = hist + [u], j["collected"]
+
+
+@needs_model
+class LiveGeneric(unittest.TestCase):
+    """Infer site/plan/defaults; review at once or ONE question. Prints the turn count."""
+    CASES = [("what time does Target in Irvine close, near 92618", ["92618"], 1, "store_hours"),
+             ("track my USPS package 9400111899223197428490", [], 1, "package_tracking"),
+             ("CVS hours", ["92618"], 2, "store_hours"),
+             ("look up the Disneyland ticket prices for next weekend", ["Anaheim"], None, None)]
+
+    def test_turns(self):
+        for first, answers, want_turns, want_type in self.CASES:
+            with self.subTest(first=first):
+                hist, col, tt, ready, asked, req, ln, turns = [], {}, None, False, {}, None, "auto", 0
+                for u in [first] + answers:
+                    j = plan_turn(hist + [u], col, ln, task_type=tt, ready_before=ready, asked_counts=asked, required_prev=req, **live_kw())
+                    turns += 1
+                    print("\nGENERIC", first, "| turn", turns, u, "->", j["task_type"], j["intent"], j.get("allowed_domains"), "|", j["say"][:200])
+                    hist, col, tt, ready, asked, req, ln = hist + [u], j["collected"], j["task_type"] or tt, j["ready"], j.get("asked") or {}, j.get("required_fields") or req, j["language"]
+                    if j["ready"]:
+                        break
+                print("GENERIC_TURNS", first, turns, "ready" if j["ready"] else "NOT ready", j["intent"])
+                self.assertTrue(j["ready"], j["say"])
+                self.assertLessEqual(turns, 2)
+                if want_turns: self.assertEqual(turns, want_turns)
+                if want_type: self.assertEqual(j["task_type"], want_type)
 
 
 if __name__ == "__main__":
