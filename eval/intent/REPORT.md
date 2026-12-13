@@ -9,6 +9,10 @@ path `/api/plan` takes when there is no `OPENAI_API_KEY` or the OpenAI call fail
 produced this report had no OpenAI access, so the gpt-4o-mini planner is **not measured here**. One
 command measures it; see "How to run".
 
+**Where this sits.** This folder, `eval/intent/`, is the planner eval: does the agent understand the
+request, refuse what it must, and answer in the user's language. The learning loop's Run 1 vs Run 2
+browser eval is a separate piece (`learning/eval.py`, report in `eval/report.md` on `main`).
+
 ## Before vs after
 
 | Metric | Before (baseline) | After (fixed) | Change |
@@ -33,7 +37,11 @@ committed before the first run and have not been edited since.
 
 The two result files were produced on top of commit `5ff70d0`. After merging the latest
 `harry/voice-errand-agent` (`a22b6bd`) both runs were repeated: every response and every score was
-identical, so the table also holds for that code.
+identical, so the table also holds for that code. The same repeat on a scratch copy merged with `main` at
+`b2b8ada` (which adds the learning loop and tracing) was identical too.
+
+Both files were recorded while this folder was still `eval/`, so their `meta.cases_file` reads
+`eval/cases.json`. It is the same file (same sha256).
 
 ## The most common failure
 
@@ -71,6 +79,9 @@ Not fixed here, because the brief was one fix. Ordered by how many cases each on
 | Wrong date in Spanish | es-02, es-04 | "mañana" means both tomorrow and morning. The pattern `mañana(?! por)` finds no date in "mañana por la tarde" and reads "por la mañana" as tomorrow. | `errand/engine.py` line 64 |
 | Evening missed in Punjabi | pa-04 | The pattern spells ਸ਼ as one code point (U+0A36). The utterance has the Unicode-normalized pair ਸ + ਼ (U+0A38 U+0A3C), so ਸ਼ਾਮ does not match. Nothing normalizes the text first. | `errand/engine.py` line 61 |
 | Punjabi DMV errand refused | pa-02 | The keyword list has ਲਾਇਸੰਸ only. The utterance uses the common spelling ਲਾਇਸੈਂਸ and writes DMV in Gurmukhi (ਡੀ.ਐੱਮ.ਵੀ.), so a supported errand is refused. Counts against both intent and refusal. | `errand/policy.py` line 40 |
+
+Line numbers are for this branch. On `main` at `b2b8ada` the `app/server.py` lines sit 3 lower (133-142);
+the `errand/` files are identical there.
 
 ## How each check is scored
 

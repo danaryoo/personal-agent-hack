@@ -19,9 +19,9 @@ not read English, the part that says what will be booked and when was the part i
 
 ## Where the change goes
 
-The failing lines are the keyword fallback at the end of `api_plan` in `app/server.py` (lines 130-139), so
-the patch is to `app/server.py`. The task brief expected a patch to `errand/`; the data pointed here
-instead, and `errand/` needs no change for this fix.
+The failing lines are the keyword fallback at the end of `api_plan` in `app/server.py` (lines 130-139 on
+this branch, 133-142 on `main` at `b2b8ada`), so the patch is to `app/server.py`. The task brief expected
+a patch to `errand/`; the data pointed here instead, and `errand/` needs no change for this fix.
 
 This path runs when `OPENAI_API_KEY` is missing or the OpenAI call fails. When gpt-4o-mini answers, it
 writes its own reply and these lines are not reached.
@@ -99,7 +99,8 @@ Same 18 cases before and after, keyword fallback planner.
 
 The "after" run used the copy of this change in `eval/intent/restatement_fix.py`. The patch above was also applied
 to a scratch copy of the repo: all 18 `/api/plan` responses were identical to the "after" run, and the
-whole test suite passed there.
+whole test suite passed there. The same check passed on a scratch copy merged with `main` at `b2b8ada`,
+where the patch applies with a 3-line offset.
 
 ## What it does not change
 
