@@ -58,6 +58,7 @@ class PlanIn(BaseModel):
     asked: dict | None = None            # {field: times asked} echoed back from the previous response (no-loop guard)
     required: list | None = None         # previous required_fields (keeps a generic task's field list stable)
     script: str | None = None            # session script ("roman" | "native" | "latin") echoed back from the previous response
+    lock: bool = False                   # the user locked the language on the start screen: no per-turn detection
 
 
 class RunIn(BaseModel):
@@ -266,7 +267,7 @@ def api_plan(body: PlanIn):
                           ready_before=bool(body.ready), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
                           demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
-                          script_hint=body.script)
+                          script_hint=body.script, lock_lang=bool(body.lock and lang_hint))
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
     vals = p["collected"]
@@ -367,6 +368,25 @@ async def api_events(run_id: str):
     return StreamingResponse(gen(), media_type="text/event-stream")
 
 
+class CancelIn(BaseModel):
+    run_id: str
+
+
+@app.post("/api/cancel")
+def api_cancel(body: CancelIn):
+    """Cancel at review (or mid-run): no Confirm click ever; the Notte session is closed."""
+    r = RUNS.get(body.run_id)
+    if not r:
+        raise HTTPException(404)
+    sid = (r.get("metrics") or {}).get("notte_session_id")
+    closed = False
+    if sid and os.getenv("ERRAND_STUB") != "1" and not r.get("stub"):
+        from errand.engine import cancel_errand
+        closed = cancel_errand(sid)
+    r["status"] = "cancelled"; r["done"] = True
+    return {"cancelled": True, "status": "cancelled", "session_closed": closed}
+
+
 @app.post("/api/confirm")
 def api_confirm(body: ConfirmIn):
     r = RUNS.get(body.run_id)
@@ -389,6 +409,9 @@ from fastapi import File, Form, UploadFile
 from fastapi.responses import Response
 
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
+LANG_NAMES = {"en": "English", "es": "Spanish", "ko": "Korean", "pa": "Punjabi", "hi": "Hindi", "ar": "Arabic", "vi": "Vietnamese",
+              "tl": "Tagalog", "zh": "Chinese"}
+STT_WORDS = " Likely words: Quest Diagnostics, DMV."
 STT_PROMPT = "Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."   # vocabulary only: naming a language biases the transcript
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
@@ -406,7 +429,13 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     import httpx
     data = await audio.read()
     form = {"model": STT_MODEL}
-    form["prompt"] = STT_PROMPT          # no language pin: auto-detect any language, with a hint
+    code = planner.norm_code(language)
+    if code:      # a locked session pins the language and says so in the prompt
+        form["language"] = code
+        form["prompt"] = (f"The speaker is talking in {LANG_NAMES.get(code, code)}, possibly with a few English words "
+                          "(place names, numbers). Write it in that language." + STT_WORDS)
+    else:
+        form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": "Bearer " + key},
                          data=form, files={"file": (audio.filename or "clip.webm", data, audio.content_type or "audio/webm")})
@@ -438,7 +467,8 @@ async def api_tts(body: TTSIn):
 
 
 class RealtimeIn(BaseModel):
-    language: str | None = None      # ignored for language choice: detected from speech
+    language: str | None = None      # only used with lock=true (the user's start-screen choice); otherwise detected from speech
+    lock: bool = False
 
 
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1")
@@ -453,9 +483,17 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     if not key:
         return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
     import httpx
-    cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": REALTIME_LANG_RULE,
+    code = planner.norm_code(body.language) if (body and body.lock) else None
+    rule, tr_cfg = REALTIME_LANG_RULE, {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT}
+    if code:
+        nm = LANG_NAMES.get(code, code)
+        rule = (f"The user locked the language to {nm}. Understand and reply ONLY in {nm} (they may use a few English words such as place "
+                "names). Do not detect or switch languages.")
+        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code,
+                  "prompt": f"The speaker is talking in {nm}, possibly with a few English words. Write it in {nm}." + STT_WORDS}
+    cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
-                                 "input": {"transcription": {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT},
+                                 "input": {"transcription": tr_cfg,
                                            "turn_detection": {"type": "server_vad", "create_response": True}}}}}
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post("https://api.openai.com/v1/realtime/client_secrets",

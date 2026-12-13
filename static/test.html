@@ -84,8 +84,27 @@ body.backup #msg,body.backup #sendTyped,body.backup #muteBtn{display:none}
 body.backup #stage{flex:0 0 auto;padding-top:8px}
 body.backup #sheet{flex:1 1 auto;max-height:none}
 @media (prefers-reduced-motion:reduce){#tapHint.flash{animation:none}}
+
+#langScreen{position:absolute;inset:0;z-index:50;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+#langScreen h2{margin:0 0 6px;font-size:24px;font-weight:650}
+#langScreen button{width:100%;max-width:340px;min-height:64px;font-size:22px;font-weight:600;border-radius:999px;border:2px solid #cbd5e1;background:#fff}
+#langScreen button:active{background:var(--pill)}
+#langScreen button.auto{font-size:17px;min-height:52px;color:var(--mut);border-style:dashed}
+#langSw{position:absolute;top:calc(env(safe-area-inset-top) + 8px);right:10px;z-index:6;min-width:44px;min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600;color:var(--mut)}
+.decide{position:sticky;bottom:0;background:linear-gradient(rgba(255,255,255,0),#fff 28%);padding-top:10px;margin-top:8px!important}
+.decide button{min-height:64px!important;font-size:22px!important;font-weight:700!important}
+#yesBtn{background:var(--g)!important;color:#fff!important;border-color:var(--g)!important}
+#noBtn{background:#fff!important;color:var(--r)!important;border:2px solid var(--r)!important}
+body.reviewing #tapHint{display:none}
+body.reviewing #orbwrap{zoom:.5}
+body.reviewing #sheet{max-height:none;flex:1 1 auto}
+body.reviewing #stage{flex:0 0 auto}
 </style></head>
 <body><div id="app">
+<div id="langScreen" class="hide"><h2 id="langPick">Choose your language</h2>
+  <button data-lang="en">English</button><button data-lang="es">Español</button><button data-lang="ko">한국어</button><button data-lang="pa">ਪੰਜਾਬੀ</button>
+  <button data-lang="auto" class="auto">Other / Auto</button></div>
+<button id="langSw" class="hide" aria-label="Change language">EN</button>
 <div id="top"><h1 id="title"></h1></div>
 
 <main id="stage">
@@ -125,7 +144,7 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
   <dl id="review"></dl>
   <a class="traceLink hide" target="_blank" rel="noopener noreferrer">View trace</a><div class="traceDbg hide"></div>
   <div class="big hide" id="tapYes" style="margin-top:10px"></div>
-  <div class="row" style="margin-top:12px"><button id="yesBtn" class="yes"></button><button id="noBtn" class="no"></button></div>
+  <div class="row decide" style="margin-top:12px"><button id="noBtn" class="no" aria-label="Cancel"></button><button id="yesBtn" class="yes" aria-label="Confirm"></button></div>
 </section>
 <div id="final" class="card hide"></div>
 </div>
@@ -149,6 +168,7 @@ const T = {
  en:{chat:"", ask:"Should I run this?", steps:"", idle:"Tap to talk", title:"", talk:"Tap to talk", hang:"⏹", mic:"🎙️", hint:"", ph:"", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", tapyes:"I didn't catch that. Please tap the Yes button.", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
 };
 for (const k in T) T[k].talk = "Tap to talk";   // one flow, no language picker: language is auto-detected
+const NO = /^\s*(no|nope|nah|cancel|cancela|cancelar|ਨਹੀਂ|ਨਾ|ਰੱਦ|아니|아니요|취소|नहीं|لا)(?![\p{L}])/iu;
 const YES = /^\s*(yes|yeah|yep|ok|okay|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ|네|예|응|좋아요|نعم|أيوه|हाँ|हां|जी|是|好|对|可以|vâng|có|được|oo|opo|sige)(?![\p{L}])/iu;
 let lang = "en", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
 const $ = id => document.getElementById(id);
@@ -157,16 +177,23 @@ if (new URLSearchParams(location.search).has("debug")) $("log").classList.remove
 const log = m => $("log").textContent = m;
 window.__events = [];   // for automated tests
 
+let LOCK = null;     // language chosen on the start screen (null = Auto: per-turn detection)
+const LANGS = {en: "English", es: "Español", ko: "한국어", pa: "ਪੰਜਾਬੀ"};
+const LBL = {en: {confirm: "Confirm", cancel: "Cancel", cancelled: "Cancelled. Nothing was booked.", pick: "Choose your language"},
+  es: {confirm: "Confirmar", cancel: "Cancelar", cancelled: "Cancelado. No se reservó nada.", pick: "Elige tu idioma"},
+  ko: {confirm: "확인", cancel: "취소", cancelled: "취소했어요. 예약된 것은 없어요.", pick: "언어를 선택하세요"},
+  pa: {confirm: "ਪੱਕਾ ਕਰੋ", cancel: "ਰੱਦ ਕਰੋ", cancelled: "ਰੱਦ ਕੀਤਾਢ ਕੁਝ ਵੀ ਬੁੱਕ ਨਹੀਂ ਹੋਇਆਢ", pick: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ"}};
+const LB = () => LBL[lang] || LBL.en;
 const TL = () => T[lang] || T.en;   // fixed UI labels exist for a few languages; anything else falls back to English labels
 const ML = () => MILE[lang] || MILE.en;
 function langName(){ try { return new Intl.DisplayNames(["en"], {type: "language"}).of(lang) || lang; } catch(e){ return lang; } }
-const LANG_NOTE_FN = () => " (SAY THIS IN " + langName().toUpperCase() + " [" + lang + "], the language the user last spoke; if they mixed languages, mirror their mix; never switch to English unless they do." + (ps.script === "roman" ? " Use Latin letters (romanized), the same script the user used, not the native script." : ps.script === "native" ? " Use the language's native script, the same script the user used." : "") + " Keep dates, times, numbers, names and street addresses exactly as given.)";
+const LANG_NOTE_FN = () => LOCK ? (" (SAY THIS ONLY IN " + (LANGS[LOCK] || LOCK) + " [" + LOCK + "], the language the user chose. Never reply in another language.)") : " (SAY THIS IN " + langName().toUpperCase() + " [" + lang + "], the language the user last spoke; if they mixed languages, mirror their mix; never switch to English unless they do." + (ps.script === "roman" ? " Use Latin letters (romanized), the same script the user used, not the native script." : ps.script === "native" ? " Use the language's native script, the same script the user used." : "") + " Keep dates, times, numbers, names and street addresses exactly as given.)";
 async function toLang(text){ if (!text || (lang === "en" && ps.script !== "roman")) return text;   // our-side translation for backup-mode speech in any language
   try { const r = await api("/api/translate", {text, language: lang, script: ps.script}); return (r.body && r.body.text) || text; } catch(e){ return text; } }
 function setLang(l){ lang = l || "en"; const t = TL() || T.en;
   $("title").textContent = t.title; $("talk").textContent = rtOn ? t.hang : t.talk; $("mic").textContent = t.mic; $("micHint").textContent = t.hint; $("txt").placeholder = t.ph;
   $("youSaidL").textContent = t.said; $("runBtn").textContent = t.run; $("reviewL").textContent = t.review;
-  $("chatL").textContent = t.chat; $("stepsTitle").textContent = t.steps; if (!$("liveState").textContent || $("liveState").dataset.idle) { $("liveState").textContent = t.idle; $("liveState").dataset.idle = "1"; } $("yesBtn").textContent = t.yes; $("noBtn").textContent = t.no; }
+  $("chatL").textContent = t.chat; $("stepsTitle").textContent = t.steps; if (!$("liveState").textContent || $("liveState").dataset.idle) { $("liveState").textContent = t.idle; $("liveState").dataset.idle = "1"; } $("yesBtn").textContent = LB().confirm; $("noBtn").textContent = LB().cancel; $("langSw").textContent = (LOCK || "auto").toUpperCase(); }
 $("modeToggle").onclick = () => { backup = !backup; $("backupMode").classList.toggle("hide", !backup); $("liveMode").classList.toggle("hide", backup);
   $("modeToggle").textContent = backup ? "Live voice mode" : "Backup mode"; if (backup) hangup(); };
 
@@ -185,16 +212,16 @@ function requestResponse(extra){ if (!rtOn) return;
 function responseEnded(){ respActive = false; if (respQueued) { const q = respQueued; respQueued = null; setTimeout(() => requestResponse(q), 150); } }
 
 function instructions(){
-  return "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
+  return (LOCK ? "LANGUAGE LOCK (overrides everything below about detecting language): the user chose " + LANGS[LOCK] + ". Understand and reply ONLY in " + LANGS[LOCK] + " (they may use a few English words like place names). Never detect or switch languages; pass language=\"" + LOCK + "\" to plan_errand.\n" : "") + "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
   "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. SCRIPT: use the same script the user used: if they speak or write Punjabi, Hindi, Urdu etc. in Latin letters (romanized), answer in Latin letters too, not the native script; if they use the native script, answer in the native script. Keep that script for short replies. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
   "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
   "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
-  "Until you have clearly heard the user speak, use English. Noise or silence is not a language.\n" +
+  (LOCK ? "" : "Until you have clearly heard the user speak, use English. Noise or silence is not a language.\n") +
   "Ask only what the 'say' text asks. Never list or preview other details you might need.\n" +
   "2) Then say the 'say' text it returns, naturally, in the user's language, and nothing more: one question at a time. For small talk, answer briefly and offer help.\n" +
   "3) When plan_errand returns ready=true, it gives a summary: read it and ask if you should run it. When the user clearly says yes, plan_errand returns intent=confirm: then call run_errand.\n" +
   "4) After run_errand the app sends you short milestone messages and finally the result. Do not narrate waiting. For an info task (status answered), just tell the user the answer. For a booking that reaches review, read back the details and ask them to say yes to confirm.\n" +
-  "5) Only after an explicit second yes at review, call confirm_errand with yes=true. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
+  "5) Only after an explicit second yes at review, call confirm_errand with yes=true; if they say no or cancel, call confirm_errand with yes=false. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
   "If a run fails, say briefly that it did not work and ask if they want to try again. Retry only after a new clear yes, by calling run_errand with retry_confirmed=true.\n" +
   "While a run is in progress, a 'yes' is not a confirmation. Never start a second run while one is running or while the review is waiting.";
 }
@@ -228,6 +255,7 @@ function showReview(s){ const rd = s.review_details || {}, t = TL();
   showAsk(s.say);
   $("reviewBox").classList.remove("hide");
   $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time],["Page", rd.page_title]].filter(([k,v]) => v).map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
+  document.body.classList.add("reviewing"); setTimeout(() => $("reviewBox").scrollIntoView({block: "nearest"}), 50);
   if (!rtOn) gate = 2; }
 
 let lastUserText = "";
@@ -238,12 +266,12 @@ function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, ta
 function showAsk(text){ const el = $("ask"); el.textContent = text || ""; el.lang = lang; el.classList.toggle("hide", !text); }
 
 async function planTurn(said, langHint){
-  const hint = ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
-  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required, script: ps.script || null});
+  const hint = LOCK || ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
+  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required, script: ps.script || null, lock: !!LOCK});
   const j = r.body || {};
-  ps.history.push(said); ps.collected = j.collected || ps.collected; ps.task_type = j.task_type || ps.task_type; ps.ready = !!j.ready; ps.lang = j.language || ps.lang;
+  ps.history.push(said); ps.collected = j.collected || ps.collected; ps.task_type = j.task_type || ps.task_type; ps.ready = !!j.ready; ps.lang = LOCK || j.language || ps.lang;
   ps.asked = j.asked || ps.asked; ps.script = j.script || ps.script; ps.required = (j.required_fields && j.required_fields.length) ? j.required_fields : ps.required;
-  if (j.language) setLang(j.language);
+  if (j.language && !LOCK) setLang(j.language);
   showAsk(j.say);
   plan = j; return j; }
 async function toolPlan(a){
@@ -316,7 +344,18 @@ async function toolStatus(a){ const id = a.run_id || runId; if (!id) return {err
   const s = (await api("/api/run/" + id)).body; renderRun(s);
   return {run_id: id, status: s.status, say: s.say, review_details: s.review_details, chosen_slot: s.chosen_slot, verified: (s.verification||{}).verified}; }
 
-async function toolConfirm(a){ const id = a.run_id || runId; const r = await api("/api/confirm", {run_id: id, yes: a.yes === true});
+async function cancelRun(){
+  gate = null; $("tapYes").classList.add("hide"); $("yesBtn").classList.remove("pulse");
+  if (runId) { try { await api("/api/cancel", {run_id: runId}); } catch(e){} }
+  runPhase = "idle"; document.body.classList.remove("reviewing"); $("reviewBox").classList.add("hide"); $("runBox").classList.add("hide"); setPill("");
+  const msg = LB().cancelled; $("final").classList.remove("hide"); $("final").textContent = msg; $("final").dataset.state = "cancelled";
+  chat("sys", "cancelled: " + msg); window.__events.push({cancelled: true, msg});
+  resetPlan(); runId = null;
+  if (rtOn) sayToAgent("The user cancelled at the review. Nothing was booked and the Notte session is closed. Say briefly to the user: \"" + msg + "\" Then wait.");
+  else speak(LBL[lang] ? msg : await toLang(msg));
+  return {cancelled: true, message: msg}; }
+async function toolConfirm(a){ if (a.yes !== true) return await cancelRun();
+  const id = a.run_id || runId; const r = await api("/api/confirm", {run_id: id, yes: a.yes === true});
   const j = r.body; let msg;
   if (r.status === 409) msg = "Not confirmed: " + j.reason;
   else if (j.confirmed === false && /disabled/.test(j.note || "")) msg = "Confirm is disabled in testing; stopped at review. Nothing was booked.";
@@ -355,7 +394,7 @@ async function onEvent(ev){
 
 async function startCall(){
   $("liveState").textContent = "connecting…";
-  const tok = await api("/api/realtime/session", {language: lang});
+  const tok = await api("/api/realtime/session", {language: LOCK || lang, lock: !!LOCK});
   if (!tok.body.value) { $("liveState").textContent = "could not start: " + JSON.stringify(tok.body).slice(0,150); return; }
   pc = new RTCPeerConnection();
   pc.ontrack = e => { $("remoteAudio").srcObject = e.streams[0]; };
@@ -364,7 +403,7 @@ async function startCall(){
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe", prompt:"Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."}}}}}); window.__events.push({connected: true}); };
+      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + ". Likely words: Quest Diagnostics, DMV."} : {model:"gpt-4o-mini-transcribe", prompt:"Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});
@@ -392,7 +431,7 @@ async function startRec(){ try {
   rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   rec.onstop = async () => { stream.getTracks().forEach(t => t.stop());
     const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"}); const fd = new FormData();
-    fd.append("audio", blob, "clip." + ((rec.mimeType||"webm").includes("mp4") ? "mp4" : "webm")); fd.append("language", "auto");
+    fd.append("audio", blob, "clip." + ((rec.mimeType||"webm").includes("mp4") ? "mp4" : "webm")); fd.append("language", LOCK || "auto");
     log("transcribing..."); const r = await fetch("/api/transcribe", {method:"POST", body: fd}); const j = await r.json();
     const txt = (j.text || "").trim();
     if (gate === 2 && (!txt || txt.replace(/[^\p{L}\p{N}]/gu, "").length <= 3 && !YES.test(txt))) return askTapYes(txt);
@@ -408,7 +447,7 @@ function askTapYes(text){ $("reviewBox").classList.remove("hide"); $("tapYes").c
   $("tapYes").textContent = TL().tapyes + (text ? " (" + text + ")" : ""); $("yesBtn").classList.add("pulse");
   log("unclear yes -> tap Yes"); speak(TL().tapyes); }
 async function handleText(text){
-  if (gate === 2) { if (YES.test(text || "")) return confirmYes(); return askTapYes(text); }
+  if (gate === 2) { if (YES.test(text || "")) return confirmYes(); if (NO.test((text || "").trim())) return cancelRun(); return askTapYes(text); }
   if (gate === 3) { gate = null; $("txt").value = ""; if (YES.test((text || "").trim()) && (text || "").trim().length >= 2) return runTask(); $("final").textContent = FAILMSG[lang] || FAILMSG.en; return; }
   if (gate === 1 && YES.test(text)) return runTask();
   $("txt").value = ""; $("final").classList.add("hide"); $("runBox").classList.add("hide"); $("reviewBox").classList.add("hide");
@@ -443,8 +482,16 @@ async function confirmYes(){
   $("final").classList.remove("hide"); $("final").textContent = msg; speak(await toLang(msg));
 }
 $("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
-$("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = TL().cancelled; if (!rtOn) speak(TL().cancelled); };
+$("noBtn").onclick = () => cancelRun();
 setLang("en");
+function applyLang(code, save){
+  LOCK = (code && code !== "auto") ? code : null;
+  if (save !== false) localStorage.setItem("pahLang", code || "auto");
+  $("langScreen").classList.add("hide"); $("langSw").classList.remove("hide");
+  setLang(LOCK || "en"); ps.lang = LOCK; window.__events.push({lang_locked: LOCK || "auto"}); }
+document.querySelectorAll("#langScreen button").forEach(b => b.onclick = () => applyLang(b.dataset.lang));
+$("langSw").onclick = () => { if (rtOn) hangup(); $("langScreen").classList.remove("hide"); $("langSw").classList.add("hide"); };
+{ const saved = localStorage.getItem("pahLang"); if (saved) applyLang(saved, false); else $("langScreen").classList.remove("hide"); }
 // the invitation cycles through languages the agent speaks
 const INVITES = [["en", "Let's make an appointment"], ["es", "Hagamos una cita"], ["pa", "ਆਓ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰੀਏ"]];
 let invite = 0;

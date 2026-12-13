@@ -460,7 +460,7 @@ def fake_for_field(name: str, prof: dict) -> str:
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
               asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None,
-              script_hint: str | None = None) -> dict:
+              script_hint: str | None = None, lock_lang: bool = False) -> dict:
     """translate(text_en, lang, sample) -> text in lang (model). Fixed strings are only fallbacks."""
     utterances = [u for u in (utterances or []) if (u or "").strip()]
     last = utterances[-1] if utterances else ""
@@ -477,6 +477,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         lang = hint            # "yes", "92618", a name: keep the session's language
     else:
         lang = heur
+    if lock_lang and hint:
+        lang = hint            # the user picked the language on the start screen: never re-detected
     vals = dict(collected or {})
     ask_n = dict(asked_counts or {})
     out = {"asked": ask_n, "script": None, "language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
@@ -552,7 +554,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         if not ex["task_type"] and (GREETING.search(last) or GREET_INTL.search(last)):
             ex["intent"] = "smalltalk"
     ml = norm_code(ex.get("language"))
-    if ml and last:
+    if ml and last and not (lock_lang and hint):
         if confident and ml in SHARED_SCRIPT.get(heur, set()):
             lang = ml          # e.g. Urdu/Punjabi in Arabic script, Marathi in Devanagari
         elif not confident and not (hint and len(last.split()) <= 3):

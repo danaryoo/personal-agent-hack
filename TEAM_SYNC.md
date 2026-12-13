@@ -302,3 +302,5 @@ Also changed:
 - 2026-12-13 ~2:25 PM PT (danaryoo, your files): the transcription hint named Punjabi and turned "Quest appointment" into "Request appointment" in a test. `STT_PROMPT` (server) and the Realtime transcription prompt (`static/test.html`) are now a neutral vocabulary list; `instructions()` says to use English until speech is clearly heard.
 
 - 2026-12-13 ~2:35 PM PT (danaryoo, your file): `static/test.html` now shows the agent's current question large on screen (`#ask`, filled from the plan's `say`, and from the run's `say` at review; hidden while running and after hang-up). No tool, poll or gate logic changed.
+
+- 2026-12-13 ~2:45 PM PT (danaryoo): merged your Drop 2 (0d45396) into `dana/any-task-support`. Conflicts in `app/server.py` and `static/test.html`: kept the language lock; kept the neutral hint when unlocked, the on-screen question and the rotating invitation. Added "Likely words: Quest Diagnostics, DMV." to the locked-language hints, and the "use English until speech is heard" line now applies only when unlocked.

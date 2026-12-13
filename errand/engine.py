@@ -286,6 +286,16 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     return out
 
 
+def cancel_errand(session_ref: str) -> bool:
+    """User said no at review: close the Notte session. Never clicks anything."""
+    try:
+        from notte_sdk.endpoints.sessions import RemoteSession
+        RemoteSession(session_id=session_ref).stop()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def confirm_errand(session_ref: str, run_id: str | None = None, task_type: str = "quest") -> dict:
     """Gate 2. The caller (api_confirm) has already checked: explicit yes + verified review_ready. Here: env switch, then book."""
     if os.getenv("ERRAND_ALLOW_CONFIRM") != "1":
