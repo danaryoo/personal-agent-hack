@@ -1,11 +1,11 @@
-"""pytest setup for eval/: make the repo root importable (app/, errand/) and keep every test offline."""
+"""pytest setup for eval/intent/: make the repo root importable (app/, errand/) and keep every test offline."""
 import socket
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "errand" / "policy.py").is_file())  # the repo root
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

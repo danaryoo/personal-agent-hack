@@ -24,10 +24,10 @@ Reply in the same language, by language: Punjabi 0/7 to 7/7, Spanish 0/6 to 6/6,
 
 | Run | File | Planner |
 |---|---|---|
-| Before | `eval/results/20261213T201144Z.json` | keyword-stub, all 18 answers |
-| After | `eval/results/20261213T201432Z.json` | keyword-stub, all 18 answers, with `eval/restatement_fix.py` |
+| Before | `eval/intent/results/20261213T201144Z.json` | keyword-stub, all 18 answers |
+| After | `eval/intent/results/20261213T201432Z.json` | keyword-stub, all 18 answers, with `eval/intent/restatement_fix.py` |
 
-Both runs scored the same case file (`eval/cases.json`, sha256 `a4441f2b55ff`): 15 errands (6 Punjabi in
+Both runs scored the same case file (`eval/intent/cases.json`, sha256 `a4441f2b55ff`): 15 errands (6 Punjabi in
 Gurmukhi, 5 Spanish, 4 English) plus 3 requests that must be refused (one per language). The cases were
 committed before the first run and have not been edited since.
 
@@ -56,8 +56,8 @@ not read English, the part that says what will be booked and when was the part i
 Look the three slot values up in the user's language before filling the template. The sentence templates,
 the extracted fields and the English wording are untouched.
 
-- Fixed copy used for the "after" run: `eval/restatement_fix.py`
-- Exact patch for production, with apply commands: `eval/PROPOSED_FIX.md` (it targets `app/server.py`,
+- Fixed copy used for the "after" run: `eval/intent/restatement_fix.py`
+- Exact patch for production, with apply commands: `eval/intent/PROPOSED_FIX.md` (it targets `app/server.py`,
   where the failing lines are; `errand/` needs no change for this fix)
 - `app/` and `errand/` were not edited.
 
@@ -74,7 +74,7 @@ Not fixed here, because the brief was one fix. Ordered by how many cases each on
 
 ## How each check is scored
 
-All four are deterministic (no model judges the output). Expected values come from `eval/cases.json`.
+All four are deterministic (no model judges the output). Expected values come from `eval/intent/cases.json`.
 
 | Check | Passes when |
 |---|---|
@@ -100,35 +100,35 @@ Score the planner the app is really using. If the server is up on port 8787 this
 (gpt-4o-mini when the server has a key); otherwise it calls the planner in-process:
 
 ```bash
-.venv/bin/python eval/run_eval.py
+.venv/bin/python eval/intent/run_eval.py
 ```
 
 Reproduce this report offline (keyword fallback, no OpenAI call), then print the table:
 
 ```bash
-.venv/bin/python eval/run_eval.py --planner keyword
+.venv/bin/python eval/intent/run_eval.py --planner keyword
 ```
 
 ```bash
-.venv/bin/python eval/run_eval.py --planner keyword --variant fixed
+.venv/bin/python eval/intent/run_eval.py --planner keyword --variant fixed
 ```
 
 ```bash
-.venv/bin/python eval/run_eval.py --compare eval/results/20261213T201144Z.json eval/results/20261213T201432Z.json
+.venv/bin/python eval/intent/run_eval.py --compare eval/intent/results/20261213T201144Z.json eval/intent/results/20261213T201432Z.json
 ```
 
 Offline tests (scorer, the fix, and the trust limits):
 
 ```bash
-.venv/bin/python -m pytest eval -q
+.venv/bin/python -m pytest eval/intent -q
 ```
 
-Every run prints a scorecard and writes `eval/results/<UTC timestamp>.json` with the raw `/api/plan`
+Every run prints a scorecard and writes `eval/intent/results/<UTC timestamp>.json` with the raw `/api/plan`
 response for each case.
 
 ## Policy tests
 
-`eval/test_policy.py` runs offline with `ERRAND_STUB=1` (set by `eval/conftest.py`, which also fails any
+`eval/intent/test_policy.py` runs offline with `ERRAND_STUB=1` (set by `eval/intent/conftest.py`, which also fails any
 test that tries to reach the network): 48 passed, 3 expected failures.
 
 | Limit | What the tests show |

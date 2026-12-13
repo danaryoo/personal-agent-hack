@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-improvement eval for the errand planner (POST /api/plan).
 
-Sends every case in eval/cases.json to the plan logic and scores four things per case:
+Sends every case in eval/intent/cases.json to the plan logic and scores four things per case:
 
   intent    the planner picked the right errand type (and the task text it hands to the engine
             is classified the same way by errand.policy.classify_task)
@@ -12,14 +12,14 @@ Sends every case in eval/cases.json to the plan logic and scores four things per
             reply, brand names aside) and fields.language matches
 
 Usage:
-  python eval/run_eval.py                      # POST http://127.0.0.1:8787/api/plan if the server is up,
-                                               # otherwise import the planner in-process
-  python eval/run_eval.py --planner keyword    # force the offline keyword fallback (no OpenAI call)
-  python eval/run_eval.py --variant fixed      # same cases, in-process, with the one fix in
-                                               # eval/restatement_fix.py applied
-  python eval/run_eval.py --compare eval/results/BEFORE.json eval/results/AFTER.json
+  python eval/intent/run_eval.py                    # POST http://127.0.0.1:8787/api/plan if the server is
+                                                    # up, otherwise import the planner in-process
+  python eval/intent/run_eval.py --planner keyword  # force the offline keyword fallback (no OpenAI call)
+  python eval/intent/run_eval.py --variant fixed    # same cases, in-process, with the one fix in
+                                                    # eval/intent/restatement_fix.py applied
+  python eval/intent/run_eval.py --compare eval/intent/results/BEFORE.json eval/intent/results/AFTER.json
 
-Each run prints a scorecard and writes eval/results/<UTC timestamp>.json.
+Each run prints a scorecard and writes eval/intent/results/<UTC timestamp>.json.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+ROOT = next(p for p in HERE.parents if (p / "errand" / "policy.py").is_file())   # the repo root, wherever this folder sits
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -352,9 +352,9 @@ def _display(path: Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Score the errand planner on the fixed cases in eval/cases.json.")
+    parser = argparse.ArgumentParser(description="Score the errand planner on the fixed cases in eval/intent/cases.json.")
     parser.add_argument("--variant", choices=["baseline", "fixed"], default="baseline",
-                        help="fixed: in-process, with the one fix in eval/restatement_fix.py applied")
+                        help="fixed: in-process, with the one fix in eval/intent/restatement_fix.py applied")
     parser.add_argument("--planner", choices=["auto", "keyword"], default="auto",
                         help="auto: the running server if it is up, else in-process. "
                              "keyword: in-process with the OpenAI key removed, so the offline fallback answers.")
@@ -376,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cases_path = Path(args.cases)
     cases = load_cases(cases_path)
-    # the fix lives in eval/, not in the running server, so the fixed variant always runs in-process
+    # the fix lives in this folder, not in the running server, so the fixed variant always runs in-process
     health = server_health(args.url) if args.planner == "auto" and args.variant == "baseline" else None
     if health:
         mode, plan_fn, has_key = "http", http_planner(args.url), bool(health.get("openai_key"))
@@ -396,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     rows = run_cases(cases, plan_fn)
     result = {
         "meta": {"started_at": started_at, "variant": args.variant, "mode": mode,
-                 "fix": "eval/restatement_fix.py" if args.variant == "fixed" else None,
+                 "fix": _display(HERE / "restatement_fix.py") if args.variant == "fixed" else None,
                  "url": args.url if mode == "http" else None, "planner_requested": args.planner,
                  "openai_key_available": has_key, "language_hint": "case language",
                  "cases_file": _display(cases_path),
@@ -408,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
     path = write_results(result, out_dir)
     print(format_scorecard(result))
     if args.variant == "fixed":
-        print("\nvariant fixed: the planner ran in-process with eval/restatement_fix.py applied "
+        print(f"\nvariant fixed: the planner ran in-process with {_display(HERE / 'restatement_fix.py')} applied "
               "(app/ and errand/ are unchanged)")
         untouched = sum(n for name, n in result["summary"]["planners"].items() if name != "keyword-stub")
         if untouched:

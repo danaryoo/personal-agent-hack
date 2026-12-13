@@ -1,10 +1,14 @@
-"""Tests for the eval scorer in eval/run_eval.py. Offline.
+"""Tests for the eval scorer in eval/intent/run_eval.py. Offline.
 
 Plan responses are hand-written literals shaped exactly like POST /api/plan responses.
 """
 import collections
 import json
+import os
 import socket
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -311,3 +315,23 @@ def test_cli_runs_all_cases_offline_and_saves_a_scorecard(tmp_path, capsys):
     assert run["summary"]["metrics"]["intent"]["total"] == 18
     printed = capsys.readouterr().out
     assert "Intent preserved" in printed and saved[0].name in printed
+
+
+def test_repo_root_is_found_wherever_this_folder_sits():
+    import conftest
+    import restatement_fix
+
+    for module in (ev, restatement_fix, conftest):
+        assert (module.ROOT / "app" / "server.py").is_file(), module.__name__
+        assert (module.ROOT / "errand" / "policy.py").is_file(), module.__name__
+
+
+def test_runner_works_as_a_script_started_from_another_directory(tmp_path):
+    """`python <repo>/.../run_eval.py` finds app/ and errand/ from its own location, not from the cwd."""
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    proc = subprocess.run([sys.executable, str(Path(ev.__file__).resolve()), "--planner", "keyword",
+                           "--out-dir", str(tmp_path / "out")],
+                          cwd=tmp_path, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+    assert proc.returncode == 0, proc.stderr[-1500:]
+    assert "Intent preserved" in proc.stdout
+    assert len(list((tmp_path / "out").glob("*.json"))) == 1

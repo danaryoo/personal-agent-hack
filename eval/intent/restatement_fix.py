@@ -1,4 +1,4 @@
-"""The ONE fix from the eval (see eval/REPORT.md and eval/PROPOSED_FIX.md).
+"""The ONE fix from the eval (see eval/intent/REPORT.md and eval/intent/PROPOSED_FIX.md).
 
 What the baseline found: when the keyword fallback answers (no OpenAI key, or the OpenAI call failed),
 app/server.py fills its Spanish and Punjabi sentence templates with English slot values, so the user
@@ -7,7 +7,7 @@ hears "Quiere que le haga una cita: Quest bloodwork appointment next week (morni
 This file is a copy of that reply wording (the end of api_plan in app/server.py) with one change: the
 three slot values ({label}, {when}, {tod}) are looked up in the user's language. The sentence templates,
 the extracted fields and the English wording stay exactly as they are. app/ and errand/ are not touched;
-the same change is written out as a patch in eval/PROPOSED_FIX.md.
+the same change is written out as a patch in eval/intent/PROPOSED_FIX.md.
 
 The Spanish and Punjabi strings are machine-written and need a native speaker's review before shipping.
 """
@@ -16,7 +16,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = next(p for p in Path(__file__).resolve().parents if (p / "errand" / "policy.py").is_file())  # the repo root
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

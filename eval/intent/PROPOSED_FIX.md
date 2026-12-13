@@ -71,17 +71,17 @@ for Spanish and Punjabi.
 Dry run, then apply (both read the patch straight out of this file):
 
 ```bash
-sed -n '/^```diff$/,/^```$/p' eval/PROPOSED_FIX.md | sed '1d;$d' | git apply --check
+sed -n '/^```diff$/,/^```$/p' eval/intent/PROPOSED_FIX.md | sed '1d;$d' | git apply --check
 ```
 
 ```bash
-sed -n '/^```diff$/,/^```$/p' eval/PROPOSED_FIX.md | sed '1d;$d' | git apply
+sed -n '/^```diff$/,/^```$/p' eval/intent/PROPOSED_FIX.md | sed '1d;$d' | git apply
 ```
 
 Then rerun the eval on the keyword fallback. The baseline run itself should now score 18/18 on language:
 
 ```bash
-.venv/bin/python eval/run_eval.py --planner keyword
+.venv/bin/python eval/intent/run_eval.py --planner keyword
 ```
 
 ## Measured effect
@@ -97,9 +97,9 @@ Same 18 cases before and after, keyword fallback planner.
 | All four checks pass | 4/18 (22%) | 11/18 (61%) | +7 |
 | Checks passed (cases x 4) | 51/72 (71%) | 64/72 (89%) | +13 |
 
-The "after" run used the copy of this change in `eval/restatement_fix.py`. The patch above was also applied
+The "after" run used the copy of this change in `eval/intent/restatement_fix.py`. The patch above was also applied
 to a scratch copy of the repo: all 18 `/api/plan` responses were identical to the "after" run, and the
-whole `eval/` test suite passed there.
+whole test suite passed there.
 
 ## What it does not change
 
@@ -107,7 +107,7 @@ whole `eval/` test suite passed there.
   and after.
 - A request that must be refused still gets the booking sentence, now in the user's language
   ("Quiere que le haga una cita: trámite pronto. ..."). That is the next most common failure
-  (3 cases) and needs its own fix: a refusal line when `tt is None`. See `eval/REPORT.md`.
+  (3 cases) and needs its own fix: a refusal line when `tt is None`. See `eval/intent/REPORT.md`.
 
 ## Strings that need a native speaker's review
 
@@ -129,5 +129,5 @@ These are machine-written. Please have a Spanish and a Punjabi speaker read them
 ## After merging
 
 `--variant fixed` and the baseline will then give the same result, because the server already contains the
-change. `eval/restatement_fix.py` and `eval/test_restatement_fix.py` can be deleted at that point; if they
+change. `eval/intent/restatement_fix.py` and `eval/intent/test_restatement_fix.py` can be deleted at that point; if they
 stay, their tests still pass.

@@ -1,4 +1,4 @@
-"""Tests for the ONE fix (eval/restatement_fix.py): the keyword fallback's reply uses slot values in the
+"""Tests for the ONE fix (eval/intent/restatement_fix.py): the keyword fallback's reply uses slot values in the
 user's language. Offline. The utterances here are deliberately NOT the ones in cases.json."""
 import json
 

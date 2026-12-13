@@ -1,8 +1,8 @@
 """Offline proof of the trust limits in errand/policy.py and the confirm gate in app/server.py.
 
-    pytest eval/test_policy.py -q
+    pytest eval/intent/test_policy.py -q
 
-Everything runs with ERRAND_STUB=1 (set for every test in eval/conftest.py, which also fails any test that
+Everything runs with ERRAND_STUB=1 (set for every test in eval/intent/conftest.py, which also fails any test that
 tries to reach the network), so no browser session, no Notte, no OpenAI.
 
 Proves: the $0 spend cap, the per-task site allowlist, the action budget, the task allowlist, and that
