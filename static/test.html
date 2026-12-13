@@ -1,59 +1,115 @@
 <!doctype html>
-<html lang="pa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="pa"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>Errand agent</title>
 <style>
-:root{--g:#16a34a;--b:#2563eb;--r:#dc2626}
-*{box-sizing:border-box} body{font-family:system-ui,-apple-system,"Noto Sans Gurmukhi",sans-serif;margin:0;background:linear-gradient(#eef2ff,#f8fafc 240px);color:#0f172a;font-size:20px}
-main{max-width:640px;margin:0 auto;padding:16px}
-header{display:flex;align-items:center;gap:12px;margin:6px 0 14px}
-.logo{width:46px;height:46px;border-radius:14px;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px}
-h1{font-size:26px;margin:0}
-#statusPill{display:inline-flex;align-items:center;gap:8px;margin:12px 0 0;padding:6px 14px;border-radius:999px;background:#fff;border:2px solid #e2e8f0;font-size:17px;color:#334155}
-#statusPill .dot{width:12px;height:12px;border-radius:50%;background:#94a3b8}
-#statusPill.live .dot{background:#16a34a;box-shadow:0 0 0 4px #bbf7d0} #statusPill.busy .dot{background:#2563eb;box-shadow:0 0 0 4px #bfdbfe}
-#statusPill.review .dot{background:#f59e0b;box-shadow:0 0 0 4px #fde68a} #statusPill.err .dot{background:#dc2626}
-.bigbtn{box-shadow:0 8px 24px rgba(22,163,74,.25)}
-.card{box-shadow:0 2px 10px rgba(15,23,42,.05)}
-#reviewBox{border-color:#86efac;background:#f0fdf4}
-#stepsTitle{font-size:16px;color:#64748b;margin-top:8px}
+:root{--g:#16a34a;--b:#2563eb;--r:#dc2626;--ink:#0f172a;--mut:#64748b;--pill:#f1f3f5;--line:#e5e7eb}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#fff;color:var(--ink);overflow:hidden;overscroll-behavior:none}
+body{font-family:system-ui,-apple-system,"Noto Sans Gurmukhi",sans-serif;font-size:18px;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+.hide{display:none!important}
+#app{height:100vh;height:100dvh;max-width:640px;margin:0 auto;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);position:relative}
+#top{flex:none;text-align:center;padding:10px 16px 0}
+h1{font-size:14px;font-weight:600;color:var(--mut);margin:0;letter-spacing:.2px}
+#stage{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 20px;gap:4px}
+#liveMode{display:flex;flex-direction:column;align-items:center;width:100%}
+#orbwrap{position:relative;width:300px;height:300px;flex:none}
+#orb{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#talk{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;background:transparent;border:0;padding:0;margin:0;font-size:0;color:transparent;outline:0}
+#talk.on{pointer-events:none}
+#tapHint{text-align:center;margin-top:6px;transition:transform .2s}
+#tapHint b{display:block;font-size:20px;font-weight:650}
+#tapHint span{display:block;font-size:16px;color:var(--mut);margin-top:2px}
+#tapHint.flash{animation:shake .45s}
+@keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+body.on #tapHint{display:none}
+#statusPill{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:15px;color:var(--mut);min-height:22px;text-align:center}
+#statusPill .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
+#statusPill.live .dot{background:#16a34a;box-shadow:0 0 0 3px #bbf7d0} #statusPill.busy .dot{background:#2563eb;box-shadow:0 0 0 3px #bfdbfe}
+#statusPill.review .dot{background:#f59e0b;box-shadow:0 0 0 3px #fde68a} #statusPill.err .dot{background:#dc2626}
+#statusPill:has(#liveState[data-idle]){display:none}
+#runBox{width:100%;text-align:center;margin:0;padding:0;border:0;background:none;box-shadow:none}
+#say{font-size:16px;color:#334155;margin:2px 0;line-height:1.35}
+#runBox details{font-size:13px;color:var(--mut)}
+#stepsTitle{cursor:pointer;display:inline-block;padding:4px 8px}
+ol#steps{font-size:13px;padding-left:22px;max-height:96px;overflow:auto;margin:4px 0;text-align:left}
+ol#steps li.blocked{color:var(--r);font-weight:600}
+#sandboxBadge{display:inline-block;margin-top:4px;padding:2px 10px;border-radius:10px;background:#e0f2fe;color:#075985;font-weight:600;font-size:13px}
+#sheet{flex:0 1 auto;max-height:60vh;max-height:60dvh;overflow:auto;padding:0 16px 16px;-webkit-overflow-scrolling:touch}
+.card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:16px;margin:8px 0;box-shadow:0 8px 28px rgba(15,23,42,.10)}
+#reviewBox{border-color:#bbf7d0;background:linear-gradient(#fff,#f7fef9)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:17px;margin:8px 0 0} dt{color:var(--mut)} dd{margin:0;font-weight:600}
+.muted{color:var(--mut);font-size:15px}
+.big{font-size:20px;font-weight:650}
+#final{font-size:19px;font-weight:650;color:var(--b)}
 .row{display:flex;gap:10px;flex-wrap:wrap}
-button{font-size:22px;padding:16px 20px;border-radius:16px;border:2px solid #cbd5e1;background:#fff;min-height:64px;flex:1;cursor:pointer}
-button.on{background:#0f172a;color:#fff;border-color:#0f172a}
-.bigbtn{width:100%;min-height:140px;font-size:32px;background:var(--g);color:#fff;border:0;margin:14px 0;touch-action:none;user-select:none}
-#mic.rec{background:var(--r)} #talk.on{background:var(--r)}
-input[type=text]{width:100%;font-size:20px;padding:14px;border-radius:12px;border:2px solid #cbd5e1}
-.card{background:#fff;border:2px solid #e2e8f0;border-radius:16px;padding:14px;margin:12px 0}
-.big{font-size:24px;font-weight:600}
-.go{background:var(--b)!important;color:#fff!important;border-color:var(--b)!important}
+.row button,#runBtn{flex:1;font-size:19px;font-weight:600;min-height:52px;padding:0 18px;border-radius:999px;border:2px solid #cbd5e1;background:#fff}
 .yes{background:var(--g)!important;color:#fff!important;border-color:var(--g)!important}
 .no{background:#fff!important;color:var(--r)!important;border-color:var(--r)!important}
-ol#steps{font-size:16px;padding-left:24px;max-height:220px;overflow:auto;margin:6px 0}
-ol#steps li.blocked{color:var(--r);font-weight:600}
-#chat div{margin:6px 0;padding:8px 12px;border-radius:12px;font-size:19px}
-#chat .user{background:#dbeafe;text-align:right} #chat .agent{background:#dcfce7} #chat .sys{background:#fef3c7;font-size:16px}
-.muted{color:#64748b;font-size:16px}
-.hide{display:none}
-dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:22px;margin:0} dt{color:#64748b}
-#yesBtn.pulse{box-shadow:0 0 0 6px #bbf7d0} #sandboxBadge{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:10px;background:#e0e7ff;color:#3730a3;font-weight:600}
-#final{font-size:24px;font-weight:700;color:var(--b)}
-.toggle{font-size:16px;min-height:44px;padding:8px 14px;margin-top:10px}
+.go{background:var(--b)!important;color:#fff!important;border-color:var(--b)!important}
+#yesBtn.pulse{box-shadow:0 0 0 6px #bbf7d0}
+.bigbtn{width:100%;min-height:96px;font-size:26px;font-weight:650;border-radius:28px;border:0;background:var(--g);color:#fff;margin:6px 0 10px;user-select:none;-webkit-user-select:none}
+#mic.rec{background:var(--r)}
+#backupMode input[type=text]{flex:1;min-width:0;font-size:18px;padding:12px 14px;border-radius:999px;border:0;background:var(--pill)}
+#backupMode #send{flex:0 0 52px;min-height:52px;padding:0;font-size:20px}
+#chatCard .muted{margin-bottom:4px}
+#chat div{margin:6px 0;padding:8px 12px;border-radius:14px;font-size:16px}
+#chat .user{background:#e0ecff;text-align:right} #chat .agent{background:#e3f8ea} #chat .sys{background:#fff7e0;font-size:14px}
+.traceLink{display:inline-block;margin-top:4px;font-size:13px;color:var(--mut);text-decoration:underline;text-underline-offset:2px;padding:4px 6px}
+.traceDbg{font:11px/1.3 ui-monospace,Menlo,monospace;color:var(--mut);word-break:break-all}
+#log{font:12px/1.3 ui-monospace,Menlo,monospace;color:var(--mut);margin:4px 2px;word-break:break-word}
+#bar{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px max(14px,env(safe-area-inset-bottom));position:relative}
+.pill{flex:1;min-width:0;display:flex;align-items:center;gap:2px;background:var(--pill);border-radius:999px;height:52px;padding:0 6px 0 4px}
+.pill input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:16px;color:var(--ink);outline:0;padding:0 6px;height:100%;border-radius:0}
+.pill input::placeholder{color:#6b7280}
+.ibtn{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:transparent;display:grid;place-items:center;padding:0;color:#111827}
+.ibtn svg{width:24px;height:24px;display:block}
+.circ{width:52px;height:52px;background:var(--pill)}
+#sendTyped{background:#111827;color:#fff;width:38px;height:38px}
+#sendTyped svg{width:20px;height:20px}
+#muteBtn .slash{display:none}
+#muteBtn[aria-pressed=true]{background:#fee2e2;color:#b91c1c} #muteBtn[aria-pressed=true] .slash{display:block}
+#xBtn{background:#111827;color:#fff}
+#xBtn:disabled,#xBtn.idle{opacity:.35}
+#plusBtn{transition:transform .2s} #plusBtn[aria-expanded=true]{transform:rotate(45deg)}
+#menu{position:absolute;left:14px;bottom:calc(100% - 6px);background:#fff;border-radius:20px;box-shadow:0 12px 40px rgba(15,23,42,.18);padding:6px;min-width:250px;display:none;z-index:5;border:1px solid var(--line)}
+#menu.open{display:block}
+#menu button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;font-size:17px;min-height:48px;padding:0 14px;border:0;background:none;border-radius:14px}
+#menu button:active{background:var(--pill)}
+body.backup #msg,body.backup #sendTyped,body.backup #muteBtn{display:none}
+body.backup #stage{flex:0 0 auto;padding-top:8px}
+body.backup #sheet{flex:1 1 auto;max-height:none}
+@media (prefers-reduced-motion:reduce){#tapHint.flash{animation:none}}
 </style></head>
-<body><main>
-<header><div class="logo">🗣️</div><h1 id="title">ਕੰਮ ਵਾਲਾ ਏਜੰਟ</h1></header>
+<body><div id="app">
+<div id="top"><h1 id="title">ਕੰਮ ਵਾਲਾ ਏਜੰਟ</h1></div>
 
+<main id="stage">
 <!-- LIVE VOICE (Realtime) -->
 <section id="liveMode">
-  <button id="talk" class="bigbtn">📞 Talk to agent</button>
+  <div id="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><button id="talk" class="bigbtn-orb" aria-label="Talk to agent">📞 Talk to agent</button></div>
+  <div id="tapHint"><b>Tap to talk</b><span>ਗੱਲ ਕਰਨ ਲਈ ਦਬਾਓ</span></div>
   <div id="statusPill"><span class="dot"></span><span id="liveState"></span></div>
   <audio id="remoteAudio" autoplay playsinline></audio>
-  <div class="card"><div class="muted" id="chatL">ਗੱਲਬਾਤ</div><div id="chat"></div></div>
 </section>
+<section id="runBox" class="hide">
+  <div id="say"></div>
+  <details><summary id="stepsTitle"></summary><ol id="steps"></ol></details>
+  <a class="traceLink hide" target="_blank" rel="noopener noreferrer">View trace</a><div class="traceDbg hide"></div>
+</section>
+</main>
 
+<div id="sheet">
+<p class="hide" id="log"></p>
+<div class="card hide" id="chatCard"><div class="muted" id="chatL">ਗੱਲਬਾਤ</div><div id="chat"></div></div>
 <!-- BACKUP: push-to-talk -->
 <section id="backupMode" class="hide">
   <button id="mic" class="bigbtn">🎙️ ਬੋਲੋ</button>
   <div class="muted" id="micHint"></div>
-  <div class="row"><input type="text" id="txt" placeholder=""><button id="send" style="flex:0 0 auto">➤</button></div>
+  <div class="row hide"><input type="text" id="txt" placeholder=""><button id="send">➤</button></div>
   <section id="planBox" class="card hide">
     <div class="muted" id="youSaidL"></div><div id="transcript"></div>
     <div class="big" id="restatement" style="margin-top:8px"></div>
@@ -61,23 +117,31 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:22px;margi
     <button id="runBtn" class="go" style="width:100%;margin-top:12px"></button>
   </section>
 </section>
-
-<section id="runBox" class="card hide">
-  <div class="big" id="say"></div>
-  <div id="stepsTitle"></div>
-  <ol id="steps"></ol>
-</section>
 <section id="reviewBox" class="card hide">
   <div class="muted" id="reviewL"></div>
   <div class="muted" id="sandboxBadge"></div>
   <dl id="review"></dl>
+  <a class="traceLink hide" target="_blank" rel="noopener noreferrer">View trace</a><div class="traceDbg hide"></div>
   <div class="big hide" id="tapYes" style="margin-top:10px"></div>
   <div class="row" style="margin-top:12px"><button id="yesBtn" class="yes"></button><button id="noBtn" class="no"></button></div>
 </section>
 <div id="final" class="card hide"></div>
-<button id="modeToggle" class="toggle">Backup mode</button>
-<p class="muted hide" id="log"></p>
-</main>
+</div>
+
+<div id="bar">
+  <div id="menu" role="menu">
+    <button id="modeToggle" role="menuitem">Backup mode</button>
+    <button id="trBtn" role="menuitem">Show transcript</button>
+  </div>
+  <form class="pill" id="msgForm" autocomplete="off">
+    <button type="button" class="ibtn" id="plusBtn" aria-label="More" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <input id="msg" type="text" enterkeyhint="send" placeholder="Send a message" aria-label="Send a message" autocomplete="off" autocapitalize="sentences">
+    <button type="submit" class="ibtn hide" id="sendTyped" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  </form>
+  <button type="button" class="ibtn circ" id="muteBtn" aria-label="Mute microphone" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+  <button type="button" class="ibtn circ idle" id="xBtn" aria-label="End"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+</div>
 <script>
 const T = {
  pa:{chat:"ਗੱਲਬਾਤ", ask:"ਕੀ ਮੈਂ ਇਹ ਕੰਮ ਕਰਾਂ?", steps:"ਕਦਮ", idle:"ਗੱਲ ਕਰਨ ਲਈ ਬਟਨ ਦਬਾਓ", title:"ਕੰਮ ਵਾਲਾ ਏਜੰਟ", talk:"📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ", hang:"⏹ ਗੱਲ ਖ਼ਤਮ ਕਰੋ", mic:"🎙️ ਬੋਲੋ", hint:"ਬਟਨ ਦਬਾ ਕੇ ਬੋਲੋ, ਫਿਰ ਦੁਬਾਰਾ ਦਬਾਓ", ph:"ਜਾਂ ਇੱਥੇ ਲਿਖੋ", said:"ਤੁਸੀਂ ਕਿਹਾ:", run:"ਇਹ ਕੰਮ ਕਰੋ", review:"ਜਾਂਚ ਵਾਲਾ ਪੰਨਾ:", yes:"ਹਾਂ", no:"ਨਹੀਂ", disabled:"ਟੈਸਟ ਵਿੱਚ ਪੱਕਾ ਕਰਨਾ ਬੰਦ ਹੈ; ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੇ ਰੁਕ ਗਏ", cancelled:"ਠੀਕ ਹੈ, ਰੱਦ ਕਰ ਦਿੱਤਾ", tapyes:"ਮੈਂ ਸਮਝ ਨਹੀਂ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਹੇਠਾਂ 'ਹਾਂ' ਬਟਨ ਦਬਾਓ।", d:"ਤਾਰੀਖ਼", t:"ਸਮਾਂ", loc:"ਥਾਂ", addr:"ਪਤਾ", test:"ਟੈਸਟ", speech:"pa-IN", name:"Punjabi"},
@@ -370,4 +434,168 @@ async function confirmYes(){
 $("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
 $("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = T[lang].cancelled; if (!rtOn) speak(T[lang].cancelled); };
 setLang("pa");
+</script>
+<script>
+// ===== Voice UI layer (presentation only): audio-reactive orb + bottom bar. No tool/poll/gate logic here. =====
+(function(){
+const $ = id => document.getElementById(id);
+const body = document.body;
+let muted = false;
+
+// ---- audio analysis (mic while listening, remote Realtime track while speaking)
+let ctx = null, micAn = null, remAn = null, lastMic = null, lastRemote = null;
+function ensureCtx(){ try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  if (!ctx) ctx = new AC(); if (ctx.state === "suspended") ctx.resume().catch(() => {}); } catch(e){} return ctx; }
+["talk","xBtn","muteBtn","plusBtn"].forEach(id => $(id).addEventListener("click", ensureCtx, true));
+function mkAn(stream){ if (!stream || !stream.getAudioTracks || !stream.getAudioTracks().length || !ensureCtx()) return null;
+  try { const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = .3; src.connect(an);
+    return {an, src, buf: new Uint8Array(an.fftSize)}; } catch(e){ return null; } }
+function dropAn(o){ if (!o) return; try { o.src.disconnect(); } catch(e){} }
+function lvl(o){ if (!o) return 0; o.an.getByteTimeDomainData(o.buf); let s = 0;
+  for (let i = 0; i < o.buf.length; i++) { const v = (o.buf[i] - 128) / 128; s += v * v; }
+  return Math.min(1, Math.sqrt(s / o.buf.length) * 5); }
+
+// Playback hints from the Realtime event stream (fallback if the remote analyser stays silent, e.g. some Safari versions)
+let bufPlaying = false, lastDelta = 0, remSeen = false;
+const evs = window.__events, origPush = evs.push.bind(evs);
+evs.push = function(){ for (const x of arguments) { const t = x && x.rt; if (!t) continue;
+  if (t === "output_audio_buffer.started") bufPlaying = true;
+  else if (t === "output_audio_buffer.stopped" || t === "output_audio_buffer.cleared") bufPlaying = false;
+  else if (t === "response.output_audio_transcript.delta" || t === "response.audio_transcript.delta") lastDelta = performance.now(); }
+  return origPush.apply(null, arguments); };
+
+// ---- orb renderer (WebGL fluid shader; 2D gradient fallback)
+const cv = $("orb"), wrap = $("orbwrap");
+let gl = null, prog = null, U = {};
+const VS = "attribute vec2 p;varying vec2 uv;void main(){uv=p;gl_Position=vec4(p,0.,1.);}";
+const FS = [
+"#ifdef GL_FRAGMENT_PRECISION_HIGH","precision highp float;","#else","precision mediump float;","#endif",
+"varying vec2 uv;uniform float uT,uL,uW,uS;",
+"float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}",
+"float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}",
+"float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.03+vec2(7.1,3.7);a*=.5;}return v;}",
+"void main(){",
+" vec2 p=uv*1.3;float r=length(p);float a=atan(p.y,p.x);",
+" float R=(0.78+uL*0.10+(0.018+uL*0.05)*sin(3.*a+uT*1.3)+(0.012+uL*0.04)*sin(5.*a-uT*1.9)+uW*0.02*sin(4.*a+uT*2.6))*uS;",
+" float m=1.-smoothstep(R-0.07,R+0.012,r);",
+" float tw=uT*0.12+uW*(1.3-r)*sin(uT*0.6);float c=cos(tw),s=sin(tw);vec2 p2=mat2(c,-s,s,c)*p;",
+" vec2 q=vec2(fbm(p2*1.6+vec2(uT*.18,0.)),fbm(p2*1.6+vec2(5.2,uT*.15)));",
+" float f=fbm(p2*1.4+2.2*q+uT*.05);",
+" vec3 A=vec3(.20,.83,.45),B=vec3(.08,.78,.80),C=vec3(.16,.46,.97),D=vec3(.10,.26,.86),E=vec3(.82,1.,.93);",
+" vec3 col=mix(A,C,smoothstep(.25,.75,f));",
+" col=mix(col,B,smoothstep(.35,.62,q.x)*.6);col=mix(col,D,smoothstep(.55,.88,q.y)*.45);",
+" col+=E*smoothstep(.68,1.,f)*.35;",
+" col+=exp(-length(p-vec2(-.28,.34))*3.)*.30*vec3(.9,1.,.96);",
+" float glow=exp(-max(r-R,0.)*5.5)*(.16+.26*uL)*(1.-m);",
+" vec3 gc=mix(A,C,.5);",
+" vec3 oc=col*m+gc*glow;float al=min(1.,m+glow);",
+" gl_FragColor=vec4(oc,al);}"
+].join("\n");
+function initGL(){ try {
+  gl = cv.getContext("webgl", {premultipliedAlpha: true, alpha: true, antialias: false}) || cv.getContext("experimental-webgl", {premultipliedAlpha: true, alpha: true});
+  if (!gl) return false;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error("link");
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  ["uT","uL","uW","uS"].forEach(k => U[k] = gl.getUniformLocation(prog, k));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.clearColor(0,0,0,0);
+  return true; } catch(e){ gl = null; return false; } }
+const glOK = initGL(); let c2 = null;
+if (!glOK) c2 = cv.getContext("2d");
+function sizeCanvas(){ const d = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(80, Math.round(wrap.clientWidth * d));
+  if (cv.width !== w) { cv.width = cv.height = w; if (gl) gl.viewport(0, 0, w, w); } }
+function draw2d(t, L, W, S){ const w = cv.width, cx = w / 2, R = w * .30 * S * (1 + L * .25); c2.clearRect(0, 0, w, w);
+  const blob = (ox, oy, rad, col) => { const x = cx + ox * w, y = cx + oy * w, g = c2.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, col); g.addColorStop(1, "rgba(255,255,255,0)"); c2.fillStyle = g; c2.beginPath(); c2.arc(x, y, rad, 0, 7); c2.fill(); };
+  c2.save(); c2.beginPath(); c2.arc(cx, cx, R, 0, 7); c2.clip(); c2.fillStyle = "#3bd37a"; c2.fillRect(0, 0, w, w);
+  blob(Math.sin(t * .7) * .12, Math.cos(t * .5) * .12, R * 1.1, "rgba(37,99,235,.95)");
+  blob(Math.cos(t * .6) * .14, Math.sin(t * .8) * .1, R * .9, "rgba(20,200,200,.8)");
+  blob(Math.sin(t * .4 + 2) * .1, Math.cos(t * .9) * .12, R * .8, "rgba(52,211,120,.9)"); c2.restore(); }
+
+// ---- state machine: speaking > working > listening > idle
+let level = 0, phase = 0, work = 0, scale = 1, state = "idle", last = performance.now(), speakHold = 0;
+const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function frame(now){ requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const on = rtOn;
+  body.classList.toggle("on", on);
+  $("xBtn").classList.toggle("idle", !on && !body.classList.contains("backup"));
+  $("talk").classList.toggle("on", on);
+  if (on && micStream && micStream !== lastMic) { dropAn(micAn); micAn = mkAn(micStream); lastMic = micStream; }
+  if (!on && lastMic) { dropAn(micAn); micAn = null; lastMic = null; }
+  const rs = $("remoteAudio").srcObject;
+  if (on && rs && rs !== lastRemote) { const a = mkAn(rs); if (a) { dropAn(remAn); remAn = a; lastRemote = rs; remSeen = false; } }
+  if (!on) { if (remAn) { dropAn(remAn); remAn = null; } lastRemote = null; remSeen = false; bufPlaying = false; }
+  if (on && micStream) micStream.getAudioTracks().forEach(t => { if (t.enabled === muted) t.enabled = !muted; });
+  let mic = on && !muted ? lvl(micAn) : 0, rem = on ? lvl(remAn) : 0;
+  if (rem > .03) remSeen = true;
+  const hint = on && (bufPlaying || now - lastDelta < 800);
+  if (hint && !remSeen) rem = .28 + .18 * Math.abs(Math.sin(now / 130) * Math.sin(now / 310));   // fallback only when the analyser never produced a signal
+  if (rem > .06) speakHold = now + 350;
+  const speaking = on && (rem > .04 || now < speakHold);
+  const working = runPhase === "running";
+  state = speaking ? "speaking" : working ? "working" : on ? "listening" : "idle";
+  let target = state === "speaking" ? rem : state === "listening" ? mic : state === "working" ? .3 + .15 * Math.sin(now / 420) : 0;
+  level += (target - level) * (target > level ? .35 : .09);
+  work += ((state === "working" ? 1 : 0) - work) * .06;
+  const speed = (state === "idle" ? .45 : state === "listening" ? .8 : state === "speaking" ? 1.0 : 2.1) * (reduce ? .3 : 1);
+  phase += dt * (speed + level * 1.6);
+  scale = 1 + (state === "idle" ? .03 * Math.sin(now / 1100) : 0) + work * .025 * Math.sin(now / 240);
+  window.__orb = {state, level: +level.toFixed(3), mic: +mic.toFixed(3), rem: +rem.toFixed(3), gl: !!gl};
+  body.dataset.state = state;
+  if (gl) { gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(U.uT, phase % 400); gl.uniform1f(U.uL, level); gl.uniform1f(U.uW, work); gl.uniform1f(U.uS, scale); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  else if (c2) draw2d(phase, level, work, scale);
+}
+
+// ---- layout: size the orb to the space left above the sheet
+function layout(){ const st = $("stage"), lm = $("liveMode");
+  if (body.classList.contains("backup") || !st.clientHeight) return;
+  const rb = $("runBox"), rbh = rb.classList.contains("hide") ? 0 : rb.offsetHeight;
+  const others = lm.offsetHeight - wrap.offsetHeight + rbh + 12;
+  const s = Math.max(130, Math.min(st.clientWidth - 40, 400, st.clientHeight - others));
+  wrap.style.width = wrap.style.height = Math.round(s) + "px"; sizeCanvas(); }
+if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe($("stage")); ro.observe($("runBox")); ro.observe($("tapHint")); ro.observe($("statusPill")); }
+window.addEventListener("resize", layout); window.addEventListener("orientationchange", layout);
+new MutationObserver(layout).observe($("liveState"), {childList: true, characterData: true, subtree: true});
+layout(); requestAnimationFrame(frame);
+
+
+// ---- trace link: shown only when the run status JSON carries trace.url (never Notte viewer/replay URLs)
+const DEBUG = new URLSearchParams(location.search).has("debug");
+function showTrace(t){ let url = null;
+  try { if (t && typeof t.url === "string") { const u = new URL(t.url); if (/^https?:$/.test(u.protocol) && !/notte/i.test(u.hostname)) url = u.href; } } catch(e){}
+  document.querySelectorAll(".traceLink").forEach(a => { if (url) { a.href = url; a.classList.remove("hide"); } else { a.removeAttribute("href"); a.classList.add("hide"); } });
+  document.querySelectorAll(".traceDbg").forEach(d => { const show = DEBUG && url; d.classList.toggle("hide", !show); d.textContent = show ? "trace " + String(t.trace_id || "").slice(0, 12) : ""; }); }
+const origFetch = window.fetch.bind(window);
+window.fetch = function(input, init){ const p = origFetch(input, init);
+  try { const u = typeof input === "string" ? input : (input && input.url) || "";
+    if (/\/api\/run\/[^/?]+(\?|$)/.test(u) && !(init && init.method && init.method !== "GET")) p.then(r => r.clone().json()).then(j => showTrace(j && j.trace)).catch(() => {}); } catch(e){}
+  return p; };
+window.__showTrace = showTrace;
+
+// ---- bottom bar
+const menu = $("menu"), plus = $("plusBtn"), msg = $("msg");
+const closeMenu = () => { menu.classList.remove("open"); plus.setAttribute("aria-expanded", "false"); };
+plus.onclick = e => { e.stopPropagation(); const o = !menu.classList.contains("open"); menu.classList.toggle("open", o); plus.setAttribute("aria-expanded", String(o)); };
+document.addEventListener("click", e => { if (!menu.contains(e.target) && e.target !== plus) closeMenu(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+$("modeToggle").addEventListener("click", () => { closeMenu(); body.classList.toggle("backup", $("liveMode").classList.contains("hide")); setTimeout(layout, 0); });
+$("trBtn").onclick = () => { const c = $("chatCard"); c.classList.toggle("hide"); $("trBtn").textContent = c.classList.contains("hide") ? "Show transcript" : "Hide transcript"; closeMenu(); };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").setAttribute("aria-pressed", String(muted)); $("muteBtn").setAttribute("aria-label", muted ? "Unmute microphone" : "Mute microphone"); };
+$("xBtn").onclick = () => { closeMenu();
+  if (body.classList.contains("backup")) { $("modeToggle").click(); return; }
+  if (rtOn) $("talk").click(); };
+msg.addEventListener("input", () => $("sendTyped").classList.toggle("hide", !msg.value.trim()));
+$("msgForm").addEventListener("submit", e => { e.preventDefault(); const v = msg.value.trim(); if (!v) return;
+  if (body.classList.contains("backup")) { $("txt").value = v; msg.value = ""; $("sendTyped").classList.add("hide"); $("send").click(); return; }
+  if (!rtOn) { const h = $("tapHint"); h.classList.remove("flash"); void h.offsetWidth; h.classList.add("flash"); return; }
+  msg.value = ""; $("sendTyped").classList.add("hide");
+  chat("user", v); lastUserText = v;
+  send({type: "conversation.item.create", item: {type: "message", role: "user", content: [{type: "input_text", text: v}]}});
+  requestResponse(); });
+})();
+
 </script></body></html>
