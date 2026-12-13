@@ -216,6 +216,8 @@ Or `{}` if there is no playbook file.
 
 - 2026-12-13 12:24 PT: Merged harry/voice-errand-agent (80ccf2f) and harry/learning-loop (0034502) into main (f81b587; merge commits 34b4068 and 724782e). The safety/smolvm worker (errand/policy.py, errand/worker.py) and tracing/eval code (learning/) are now on main; danaryoo owns those areas going forward. wip/cold-baseline pushed (not merged). .gitignore: kept both sides (Harry approved).
 
+- 2026-12-13 ~12:30 PT: merged harry/voice-errand-agent a22b6bd into main (merge 2120c7d; slot re-pick + failed-run UI); live English retest run 8c94ff79 verified 46.8 s.
+
 ## danaryoo side log
 
 ## Open questions
