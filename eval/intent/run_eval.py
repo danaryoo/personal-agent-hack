@@ -4,8 +4,7 @@
 Each case in eval/intent/cases.json is a short session: one or more things the user says, and what the planner
 must do after each. The runner drives the planner turn by turn the way the browser client in static/test.html
 does (it sends back history, collected, task_type, ready, asked, required and the language of the last
-answer) and scores every
-turn in seven categories:
+answer) and scores every turn in seven categories:
 
   blank_slate   "hello, I need": asks what they need; no Quest, Kerman, ZIP or location is assumed
   one_question  asks exactly one question, about the next missing field
