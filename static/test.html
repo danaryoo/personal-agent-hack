@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Errand agent - test</title>
+<style>
+:root{--g:#16a34a;--b:#2563eb;--r:#dc2626}
+*{box-sizing:border-box} body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f8fafc;color:#0f172a;font-size:20px}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:8px 0 16px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{font-size:22px;padding:16px 20px;border-radius:16px;border:2px solid #cbd5e1;background:#fff;min-height:64px;flex:1;cursor:pointer}
+button.on{background:#0f172a;color:#fff;border-color:#0f172a}
+.bigbtn{width:100%;min-height:140px;font-size:32px;background:var(--g);color:#fff;border:0;margin:14px 0;touch-action:none;user-select:none}
+#mic.rec{background:var(--r)} #talk.on{background:var(--r)}
+input[type=text]{width:100%;font-size:20px;padding:14px;border-radius:12px;border:2px solid #cbd5e1}
+.card{background:#fff;border:2px solid #e2e8f0;border-radius:16px;padding:14px;margin:12px 0}
+.big{font-size:24px;font-weight:600}
+.go{background:var(--b)!important;color:#fff!important;border-color:var(--b)!important}
+.yes{background:var(--g)!important;color:#fff!important;border-color:var(--g)!important}
+.no{background:#fff!important;color:var(--r)!important;border-color:var(--r)!important}
+ol#steps{font-size:16px;padding-left:24px;max-height:220px;overflow:auto;margin:6px 0}
+ol#steps li.blocked{color:var(--r);font-weight:600}
+#chat div{margin:6px 0;padding:8px 12px;border-radius:12px;font-size:19px}
+#chat .user{background:#dbeafe;text-align:right} #chat .agent{background:#dcfce7} #chat .sys{background:#fef3c7;font-size:16px}
+.muted{color:#64748b;font-size:16px}
+.hide{display:none}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:22px;margin:0} dt{color:#64748b}
+#final{font-size:24px;font-weight:700;color:var(--b)}
+.toggle{font-size:16px;min-height:44px;padding:8px 14px;margin-top:10px}
+</style></head>
+<body><main>
+<h1 id="title">ਕੰਮ ਵਾਲਾ ਏਜੰਟ (ਟੈਸਟ)</h1>
+<div class="row" id="langs">
+  <button data-l="pa" class="on">ਪੰਜਾਬੀ</button><button data-l="es">Español</button><button data-l="en">English</button>
+</div>
+
+<!-- LIVE VOICE (Realtime) -->
+<section id="liveMode">
+  <button id="talk" class="bigbtn">📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ</button>
+  <div class="muted" id="liveState"></div>
+  <audio id="remoteAudio" autoplay playsinline></audio>
+  <div class="card"><div class="muted" id="chatL">ਗੱਲਬਾਤ</div><div id="chat"></div></div>
+</section>
+
+<!-- BACKUP: push-to-talk -->
+<section id="backupMode" class="hide">
+  <button id="mic" class="bigbtn">🎙️ ਬੋਲੋ</button>
+  <div class="muted" id="micHint"></div>
+  <div class="row"><input type="text" id="txt" placeholder=""><button id="send" style="flex:0 0 auto">➤</button></div>
+  <section id="planBox" class="card hide">
+    <div class="muted" id="youSaidL"></div><div id="transcript"></div>
+    <div class="big" id="restatement" style="margin-top:8px"></div>
+    <div class="muted" id="fields"></div>
+    <button id="runBtn" class="go" style="width:100%;margin-top:12px"></button>
+  </section>
+</section>
+
+<section id="runBox" class="card hide">
+  <div class="big" id="say"></div>
+  <ol id="steps"></ol>
+</section>
+<section id="reviewBox" class="card hide">
+  <div class="muted" id="reviewL"></div>
+  <dl id="review"></dl>
+  <div class="row" style="margin-top:12px"><button id="yesBtn" class="yes"></button><button id="noBtn" class="no"></button></div>
+</section>
+<div id="final" class="card hide"></div>
+<button id="modeToggle" class="toggle">Backup mode</button>
+<p class="muted" id="log"></p>
+</main>
+<script>
+const T = {
+ pa:{title:"ਕੰਮ ਵਾਲਾ ਏਜੰਟ (ਟੈਸਟ)", talk:"📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ", hang:"⏹ ਗੱਲ ਖ਼ਤਮ ਕਰੋ", mic:"🎙️ ਬੋਲੋ", hint:"ਬਟਨ ਦਬਾ ਕੇ ਬੋਲੋ, ਫਿਰ ਦੁਬਾਰਾ ਦਬਾਓ", ph:"ਜਾਂ ਇੱਥੇ ਲਿਖੋ", said:"ਤੁਸੀਂ ਕਿਹਾ:", run:"ਇਹ ਕੰਮ ਕਰੋ", review:"ਜਾਂਚ ਵਾਲਾ ਪੰਨਾ:", yes:"ਹਾਂ", no:"ਨਹੀਂ", disabled:"ਟੈਸਟ ਵਿੱਚ ਪੱਕਾ ਕਰਨਾ ਬੰਦ ਹੈ; ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੇ ਰੁਕ ਗਏ", cancelled:"ਠੀਕ ਹੈ, ਰੱਦ ਕਰ ਦਿੱਤਾ", d:"ਤਾਰੀਖ਼", t:"ਸਮਾਂ", loc:"ਥਾਂ", addr:"ਪਤਾ", test:"ਟੈਸਟ", speech:"pa-IN", name:"Punjabi"},
+ es:{title:"Agente de trámites (prueba)", talk:"📞 Hablar con el agente", hang:"⏹ Terminar", mic:"🎙️ Hablar", hint:"Toque el botón y hable; toque otra vez para terminar", ph:"o escriba aquí", said:"Usted dijo:", run:"Hacer esta tarea", review:"Pantalla de revisión:", yes:"Sí", no:"No", disabled:"Confirmar está desactivado en pruebas; nos detuvimos en la revisión", cancelled:"Está bien, cancelado", d:"Fecha", t:"Hora", loc:"Lugar", addr:"Dirección", test:"Prueba", speech:"es-US", name:"Spanish"},
+ en:{title:"Errand agent (test)", talk:"📞 Talk to agent", hang:"⏹ End call", mic:"🎙️ Talk", hint:"Tap the button and speak; tap again to stop", ph:"or type here", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
+};
+const YES = /^\s*(yes|yeah|yep|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ)\b/i;
+let lang = "pa", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
+const $ = id => document.getElementById(id);
+const log = m => $("log").textContent = m;
+window.__events = [];   // for automated tests
+
+function setLang(l){ lang = l; const t = T[l];
+  document.querySelectorAll("#langs button").forEach(b => b.classList.toggle("on", b.dataset.l === l));
+  $("title").textContent = t.title; $("talk").textContent = rtOn ? t.hang : t.talk; $("mic").textContent = t.mic; $("micHint").textContent = t.hint; $("txt").placeholder = t.ph;
+  $("youSaidL").textContent = t.said; $("runBtn").textContent = t.run; $("reviewL").textContent = t.review;
+  $("yesBtn").textContent = t.yes; $("noBtn").textContent = t.no; }
+document.querySelectorAll("#langs button").forEach(b => b.onclick = () => setLang(b.dataset.l));
+$("modeToggle").onclick = () => { backup = !backup; $("backupMode").classList.toggle("hide", !backup); $("liveMode").classList.toggle("hide", backup);
+  $("modeToggle").textContent = backup ? "Live voice mode" : "Backup mode"; if (backup) hangup(); };
+
+function chat(role, text, id){ let el = id && document.getElementById("c_" + id);
+  if (!el) { el = document.createElement("div"); el.className = role; if (id) el.id = "c_" + id; $("chat").appendChild(el); }
+  el.textContent = (role === "user" ? "🧑 " : role === "agent" ? "🤖 " : "⚙️ ") + text; el.scrollIntoView({block:"nearest"}); }
+
+// ================= LIVE VOICE: OpenAI Realtime over WebRTC =================
+let pc = null, dc = null, micStream = null, rtOn = false, rtRunId = null, greeted = false;
+const agentBuf = {};
+function send(ev){ if (dc && dc.readyState === "open") dc.send(JSON.stringify(ev)); }
+
+function instructions(){
+  return "You are a warm, patient errand agent helping non-technical immigrants book appointments (blood test at Quest Diagnostics, DMV, passport). " +
+  "The user picked " + T[lang].name + ". Speak in " + T[lang].name + " unless the user clearly speaks another language (Punjabi, Spanish or English); then switch to theirs. " +
+  "Use very short, simple sentences. Never ask for payment, card details or passwords. The patient is always the fake test patient; never ask for real personal data.\n" +
+  "Flow:\n1) Greet briefly and ask what they need.\n2) When they ask for an errand, call plan_errand with their words. Say the restatement it returns, then ask: 'Should I run this?' Wait for their answer.\n" +
+  "3) Only after a clear spoken yes, call run_errand with the fields from plan_errand. Tell them you are working on it.\n" +
+  "4) After run_errand, do NOT call get_run_status to check progress and do not keep talking about waiting; the app sends you a message when the run finishes. Stay quiet or say one short line. When the run is ready, read back the date, time and place from the review details, then ask them to say yes to confirm.\n" +
+  "5) Only after an explicit second yes, call confirm_errand with yes=true. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
+  "If they say no, do not run or confirm.";
+}
+const TOOLS = [
+  {type:"function", name:"plan_errand", description:"Understand the user's spoken request. Returns a restatement in their language and structured fields.",
+   parameters:{type:"object", properties:{transcript:{type:"string"}, language:{type:"string", enum:["pa","es","en"]}}, required:["transcript"]}},
+  {type:"function", name:"run_errand", description:"Start the web errand AFTER the user said yes to 'Should I run this?'. Returns a run_id. Progress is reported later.",
+   parameters:{type:"object", properties:{task:{type:"string"}, language:{type:"string"}, preferences:{type:"object", properties:{date_window:{type:["string","null"]}, time_of_day:{type:["string","null"]}}}}}},
+  {type:"function", name:"get_run_status", description:"Get the current status, say line and review details of a run.",
+   parameters:{type:"object", properties:{run_id:{type:"string"}}}},
+  {type:"function", name:"confirm_errand", description:"Confirm the appointment AFTER an explicit second yes at the review read-back. The server enforces the rules.",
+   parameters:{type:"object", properties:{run_id:{type:"string"}, yes:{type:"boolean"}}, required:["yes"]}}
+];
+const api = async (path, body) => { const r = await fetch(path, body ? {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify(body)} : undefined);
+  let j = {}; try { j = await r.json(); } catch(e){} return {status: r.status, body: j}; };
+
+function renderRun(s){
+  $("runBox").classList.remove("hide"); $("say").textContent = s.say || "";
+  $("steps").innerHTML = (s.steps || []).map(x => { const p = x.policy || {}; const b = p.policy_decision === "blocked";
+    return '<li class="' + (b ? "blocked" : "") + '">' + x.action + " · " + (x.target||"").slice(0,60) + (x.ok ? "" : " ✗") + (b ? " · POLICY BLOCKED (" + p.rule + ")" : "") + "</li>"; }).join("");
+  if (s.status === "review_ready") showReview(s);
+}
+function showReview(s){ const rd = s.review_details || {}, t = T[lang];
+  $("reviewBox").classList.remove("hide");
+  $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time]].map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
+  if (!rtOn) gate = 2; }
+
+async function toolPlan(a){ const r = await api("/api/plan", {transcript: a.transcript || "", language: a.language || lang});
+  if (r.body.fields && r.body.fields.language && T[r.body.fields.language]) { /* keep UI language as picked */ }
+  plan = r.body; chat("sys", "plan_errand → " + (r.body.restatement || "")); return r.body; }
+
+async function toolRun(a){
+  const f = (plan && plan.fields) ? {...plan.fields} : {task: a.task || "bloodwork appointment"};
+  if (a.task && !f.task) f.task = a.task;
+  f.language = lang;
+  const prefs = a.preferences || f.preferences;
+  const r = await api("/api/run", {fields: f, preferences: prefs});
+  rtRunId = runId = r.body.run_id; chat("sys", "run_errand → run " + String(runId).slice(0,8));
+  watchRun(runId); return {run_id: runId, status: "running", note: "Started. You will get progress updates; tell the user you are working on it."}; }
+
+function watchRun(id){ let lastSay = 0, announced = false;
+  const poll = async () => { if (id !== runId) return;
+    const s = (await api("/api/run/" + id)).body; renderRun(s);
+    const done = s.done || s.status !== "running";
+    if (done && !announced) { announced = true;
+      const rd = s.review_details || {};
+      sayToAgent("Run finished with status " + s.status + ". Review details: test " + (rd.test||"") + ", place " + (rd.location||"") + ", " + (rd.address||"") + ", date " + (rd.date||"") + ", time " + (rd.time||"") + ". " +
+        (s.status === "review_ready" ? "Read back the date, time and place to the user in their language and ask them to say yes to confirm." : "Tell the user briefly: " + (s.say || s.error || s.status)));
+      return; }
+    if (!done && Date.now() - lastSay > 15000 && s.say) { lastSay = Date.now(); sayToAgent("Progress update (brief, optional to mention): " + s.say); }
+    setTimeout(poll, 1500); };
+  poll(); }
+function sayToAgent(text){ if (!rtOn) return; send({type:"conversation.item.create", item:{type:"message", role:"system", content:[{type:"input_text", text}]}});
+  send({type:"response.create"}); }
+
+async function toolStatus(a){ const id = a.run_id || runId; if (!id) return {error:"no run yet"};
+  const s = (await api("/api/run/" + id)).body; renderRun(s);
+  return {run_id: id, status: s.status, say: s.say, review_details: s.review_details, chosen_slot: s.chosen_slot, verified: (s.verification||{}).verified}; }
+
+async function toolConfirm(a){ const id = a.run_id || runId; const r = await api("/api/confirm", {run_id: id, yes: a.yes === true});
+  const j = r.body; let msg;
+  if (r.status === 409) msg = "Not confirmed: " + j.reason;
+  else if (j.confirmed === false && /disabled/.test(j.note || "")) msg = "Confirm is disabled in testing; stopped at review. Nothing was booked.";
+  else msg = JSON.stringify(j);
+  $("final").classList.remove("hide"); $("final").textContent = msg; chat("sys", "confirm_errand → " + msg); window.__events.push({confirm: r.status, msg});
+  return {http_status: r.status, message: msg}; }
+
+async function handleTool(ev){ let a = {}; try { a = JSON.parse(ev.arguments || "{}"); } catch(e){}
+  window.__events.push({tool: ev.name, args: a});
+  let out; try {
+    if (ev.name === "plan_errand") out = await toolPlan(a);
+    else if (ev.name === "run_errand") out = await toolRun(a);
+    else if (ev.name === "get_run_status") out = await toolStatus(a);
+    else if (ev.name === "confirm_errand") out = await toolConfirm(a);
+    else out = {error: "unknown tool"};
+  } catch(e){ out = {error: String(e)}; }
+  send({type:"conversation.item.create", item:{type:"function_call_output", call_id: ev.call_id, output: JSON.stringify(out)}});
+  send({type:"response.create"}); }
+
+async function onEvent(ev){
+  window.__events.push({rt: ev.type});
+  switch (ev.type) {
+    case "session.created": case "session.updated":
+      if (!greeted) { greeted = true; send({type:"response.create", response:{instructions: "Greet the user in " + T[lang].name + " in one short sentence and ask what they need."}}); } break;
+    case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
+      if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
+    case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
+      agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], ev.item_id); break;
+    case "response.output_audio_transcript.done": case "response.audio_transcript.done":
+      chat("agent", ev.transcript || agentBuf[ev.item_id] || "", ev.item_id); break;
+    case "response.function_call_arguments.done": await handleTool(ev); break;
+    case "error": log("realtime error: " + JSON.stringify(ev.error || ev).slice(0,200)); break;
+  }
+}
+
+async function startCall(){
+  $("liveState").textContent = "connecting…";
+  const tok = await api("/api/realtime/session", {language: lang});
+  if (!tok.body.value) { $("liveState").textContent = "could not start: " + JSON.stringify(tok.body).slice(0,150); return; }
+  pc = new RTCPeerConnection();
+  pc.ontrack = e => { $("remoteAudio").srcObject = e.streams[0]; };
+  micStream = await navigator.mediaDevices.getUserMedia({audio: true});
+  micStream.getTracks().forEach(t => pc.addTrack(t, micStream));
+  dc = pc.createDataChannel("oai-events");
+  dc.onopen = () => { rtOn = true; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = T[lang].hang;
+    send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
+      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe"}}}}}); window.__events.push({connected: true}); };
+  dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
+  const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+  const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});
+  if (!sdp.ok) { $("liveState").textContent = "WebRTC failed " + sdp.status; hangup(); return; }
+  await pc.setRemoteDescription({type:"answer", sdp: await sdp.text()});
+}
+function hangup(){ rtOn = false; try { dc && dc.close(); } catch(e){} try { pc && pc.close(); } catch(e){}
+  if (micStream) micStream.getTracks().forEach(t => t.stop()); pc = dc = micStream = null;
+  $("talk").classList.remove("on"); $("talk").textContent = T[lang].talk; if ($("liveState").textContent === "connected") $("liveState").textContent = "ended"; }
+$("talk").onclick = () => rtOn ? hangup() : startCall().catch(e => { $("liveState").textContent = "mic/connection: " + e.message; });
+
+// ================= BACKUP: push-to-talk =================
+function speak(text){ return new Promise(async res => {
+  const code = T[lang].speech, voices = speechSynthesis.getVoices();
+  const v = voices.find(v => v.lang.replace("_","-").toLowerCase().startsWith(code.slice(0,2)));
+  if (v) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang;
+    u.onend = res; u.onerror = () => tts(text).then(res); speechSynthesis.speak(u); log("spoke via browser voice " + v.lang); }
+  else { await tts(text); res(); } }); }
+async function tts(text){ try { const r = await fetch("/api/tts", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({text, language: lang})});
+  if (!r.ok) { log("tts failed " + r.status); return; } const a = new Audio(URL.createObjectURL(await r.blob())); await a.play().catch(()=>{}); log("spoke via /api/tts"); } catch(e){ log(String(e)); } }
+async function startRec(){ try {
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  const mime = ["audio/webm","audio/mp4","audio/ogg"].find(x => MediaRecorder.isTypeSupported(x)) || "";
+  rec = new MediaRecorder(stream, mime ? {mimeType: mime} : undefined); chunks = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => { stream.getTracks().forEach(t => t.stop());
+    const blob = new Blob(chunks, {type: rec.mimeType || "audio/webm"}); const fd = new FormData();
+    fd.append("audio", blob, "clip." + ((rec.mimeType||"webm").includes("mp4") ? "mp4" : "webm")); fd.append("language", lang);
+    log("transcribing..."); const r = await fetch("/api/transcribe", {method:"POST", body: fd}); const j = await r.json();
+    if (j.text) handleText(j.text); else log("transcribe: " + JSON.stringify(j)); };
+  rec.start(); recording = true; $("mic").classList.add("rec"); $("mic").textContent = "⏹";
+} catch(e){ log("mic: " + e.message + " (needs HTTPS + mic permission; use the text box)"); } }
+function stopRec(){ if (rec && recording) { rec.stop(); recording = false; $("mic").classList.remove("rec"); $("mic").textContent = T[lang].mic; } }
+$("mic").onclick = () => recording ? stopRec() : startRec();
+$("send").onclick = () => { const v = $("txt").value.trim(); if (v) handleText(v); };
+$("txt").onkeydown = e => { if (e.key === "Enter") $("send").click(); };
+
+async function handleText(text){
+  if (gate === 2) { if (YES.test(text)) return confirmYes(); log("heard: " + text); return; }
+  if (gate === 1 && YES.test(text)) return runTask();
+  $("txt").value = ""; $("final").classList.add("hide"); $("runBox").classList.add("hide"); $("reviewBox").classList.add("hide");
+  const r = await fetch("/api/plan", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({transcript: text, language: lang})});
+  plan = await r.json();
+  $("planBox").classList.remove("hide"); $("transcript").textContent = text; $("restatement").textContent = plan.restatement;
+  const f = plan.fields || {}; $("fields").textContent = [f.task_type, (f.preferences||{}).date_window, (f.preferences||{}).time_of_day].filter(Boolean).join(" · ");
+  $("runBtn").disabled = !f.allowed; gate = f.allowed ? 1 : null;
+  await speak(plan.restatement);
+}
+async function runTask(){
+  if (!plan) return; gate = null; $("runBtn").disabled = true;
+  $("runBox").classList.remove("hide"); $("steps").innerHTML = ""; $("say").textContent = "...";
+  const f = plan.fields;
+  const r = await fetch("/api/run", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({fields: {...f, language: lang}, preferences: f.preferences})});
+  runId = (await r.json()).run_id;
+  const poll = async () => { const s = await (await fetch("/api/run/" + runId)).json(); renderRun(s);
+    if (s.done || s.status !== "running") return finish(s); setTimeout(poll, 1000); };
+  poll();
+}
+$("runBtn").onclick = runTask;
+async function finish(s){
+  $("runBtn").disabled = false;
+  if (s.status !== "review_ready") { $("final").classList.remove("hide"); $("final").textContent = s.say || s.error || s.status; speak($("final").textContent); return; }
+  showReview(s); await speak(s.say || "");
+}
+async function confirmYes(){
+  gate = null; const r = await fetch("/api/confirm", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({run_id: runId, yes: true})});
+  const j = await r.json(); const t = T[lang];
+  const msg = (r.ok && j.confirmed === false && /disabled/.test(j.note || "")) ? t.disabled : (j.reason || j.note || JSON.stringify(j));
+  $("final").classList.remove("hide"); $("final").textContent = msg; speak(msg);
+}
+$("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
+$("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = T[lang].cancelled; if (!rtOn) speak(T[lang].cancelled); };
+setLang("pa");
+</script></body></html>

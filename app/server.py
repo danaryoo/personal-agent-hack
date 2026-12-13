@@ -145,6 +145,8 @@ def api_run(body: RunIn):
     RUNS[run_id] = {"run_id": run_id, "status": "running", "steps": [], "fields": body.fields}
     task = body.fields.get("task") or body.fields.get("task_type", "")
     lang = body.fields.get("language", "en")
+    if not body.fields.get("language") and body.fields.get("ui_language"):
+        body.fields["language"] = body.fields["ui_language"]
 
     def work():
         try:
@@ -230,3 +232,82 @@ def api_confirm(body: ConfirmIn):
         return JSONResponse(status_code=409, content={"confirmed": False,
                             "reason": f"run status is {r.get('status')!r} / verified={(r.get('verification') or {}).get('verified')}; needs verified review_ready"})
     return confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)
+
+from fastapi import File, Form, UploadFile
+from fastapi.responses import Response
+
+STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
+TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
+
+
+@app.get("/test")
+def test_page():
+    return FileResponse(os.path.join(ROOT, "static", "test.html"))
+
+
+@app.post("/api/transcribe")
+async def api_transcribe(audio: UploadFile = File(...), language: str = Form("auto")):
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
+    import httpx
+    data = await audio.read()
+    form = {"model": STT_MODEL}
+    if language in ("es", "en"):
+        form["language"] = language      # Punjabi: let the model auto-detect
+    async with httpx.AsyncClient(timeout=60) as c:
+        r = await c.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": "Bearer " + key},
+                         data=form, files={"file": (audio.filename or "clip.webm", data, audio.content_type or "audio/webm")})
+    if r.status_code != 200:
+        return JSONResponse(status_code=502, content={"error": "transcription failed", "status": r.status_code,
+                                                      "detail": r.text[:200]})
+    return {"text": r.json().get("text", ""), "model": STT_MODEL}
+
+
+class TTSIn(BaseModel):
+    text: str
+    language: str = "en"
+
+
+@app.post("/api/tts")
+async def api_tts(body: TTSIn):
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
+    import httpx
+    langname = {"es": "Spanish", "pa": "Punjabi", "en": "English"}.get(body.language, "English")
+    async with httpx.AsyncClient(timeout=60) as c:
+        r = await c.post("https://api.openai.com/v1/audio/speech", headers={"Authorization": "Bearer " + key},
+                         json={"model": TTS_MODEL, "voice": "alloy", "input": body.text[:1000], "response_format": "mp3",
+                               "instructions": f"Speak clearly in {langname}, warm and slow."})
+    if r.status_code != 200:
+        return JSONResponse(status_code=502, content={"error": "tts failed", "status": r.status_code})
+    return Response(content=r.content, media_type="audio/mpeg")
+
+
+class RealtimeIn(BaseModel):
+    language: str = "pa"
+
+
+REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1")
+
+
+@app.post("/api/realtime/session")
+async def api_realtime_session(body: RealtimeIn | None = None):
+    """Mint a short-lived OpenAI Realtime client secret for the browser (the real key never leaves the server)."""
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
+    import httpx
+    cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL,
+                       "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
+                                 "input": {"transcription": {"model": "gpt-4o-mini-transcribe"},
+                                           "turn_detection": {"type": "server_vad", "create_response": True}}}}}
+    async with httpx.AsyncClient(timeout=30) as c:
+        r = await c.post("https://api.openai.com/v1/realtime/client_secrets",
+                         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, json=cfg)
+    if r.status_code != 200:
+        return JSONResponse(status_code=502, content={"error": "client_secrets failed", "status": r.status_code,
+                                                      "detail": r.text[:300]})
+    d = r.json()
+    return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL}
