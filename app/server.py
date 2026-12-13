@@ -411,8 +411,7 @@ from fastapi.responses import Response
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
 LANG_NAMES = {"en": "English", "es": "Spanish", "ko": "Korean", "pa": "Punjabi", "hi": "Hindi", "ar": "Arabic", "vi": "Vietnamese",
               "tl": "Tagalog", "zh": "Chinese"}
-STT_WORDS = " Likely words: Quest Diagnostics, DMV."
-STT_PROMPT = "Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."   # vocabulary only: naming a language biases the transcript
+STT_PROMPT = "Write exactly what is said, in the language spoken."   # no language names (they bias) and no vocabulary (it gets echoed on silence)
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
 
@@ -433,7 +432,7 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     if code:      # a locked session pins the language and says so in the prompt
         form["language"] = code
         form["prompt"] = (f"The speaker is talking in {LANG_NAMES.get(code, code)}, possibly with a few English words "
-                          "(place names, numbers). Write it in that language." + STT_WORDS)
+                          "(place names, numbers). Write it in that language.")
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
@@ -490,7 +489,7 @@ async def api_realtime_session(body: RealtimeIn | None = None):
         rule = (f"The user locked the language to {nm}. Understand and reply ONLY in {nm} (they may use a few English words such as place "
                 "names). Do not detect or switch languages.")
         tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code,
-                  "prompt": f"The speaker is talking in {nm}, possibly with a few English words. Write it in {nm}." + STT_WORDS}
+                  "prompt": f"The speaker is talking in {nm}, possibly with a few English words. Write it in {nm}."}
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,

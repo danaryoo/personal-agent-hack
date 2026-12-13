@@ -26,6 +26,7 @@ h1{font-size:14px;font-weight:600;color:var(--mut);margin:0;letter-spacing:.2px}
 #tapHint.flash{animation:shake .45s}
 @keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
 body.on #tapHint{display:none}
+#askHint{font-size:15px;color:var(--mut);margin-top:6px;text-align:center}
 #ask{width:100%;margin-top:10px;padding:14px 18px;border-radius:20px;background:#eff6ff;border:1px solid #bfdbfe;font-size:22px;font-weight:650;line-height:1.35;text-align:center;max-height:32vh;overflow:auto}
 #statusPill{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-size:15px;color:var(--mut);min-height:22px;text-align:center}
 #statusPill .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8;flex:none}
@@ -114,6 +115,7 @@ body.reviewing #stage{flex:0 0 auto}
   <div id="tapHint"><b>Tap to talk</b><span id="invite" lang="en">Let's make an appointment</span></div>
   <div id="statusPill"><span class="dot"></span><span id="liveState"></span></div>
   <div id="ask" class="hide" dir="auto" role="status" aria-live="polite"></div>
+  <div id="askHint" class="hide" dir="auto"></div>
   <audio id="remoteAudio" autoplay playsinline></audio>
 </section>
 <section id="runBox" class="hide">
@@ -263,7 +265,11 @@ let ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, 
 let lastUserUsed = true;
 function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: keep, script: ps.script || null}; plan = null; }
 // what the agent is asking, on screen, in the user's language ("" hides it)
-function showAsk(text){ const el = $("ask"); el.textContent = text || ""; el.lang = lang; el.classList.toggle("hide", !text); }
+const TYPE_HINT = {en: "You can also type your answer below.", es: "También puede escribir su respuesta abajo.",
+  pa: "ਤੁਸੀਂ ਹੇਠਾਂ ਆਪਣਾ ਜਵਾਬ ਲਿਖ ਵੀ ਸਕਦੇ ਹੋ।", ko: "아래에 답을 입력하셔도 됩니다."};
+function showAsk(text){ const el = $("ask"); el.textContent = text || ""; el.lang = lang; el.classList.toggle("hide", !text);
+  const hint = $("askHint"); hint.textContent = TYPE_HINT[lang] || TYPE_HINT.en; hint.lang = lang; hint.classList.toggle("hide", !text);
+  $("msg").placeholder = text ? (TYPE_HINT[lang] || TYPE_HINT.en) : ""; }
 
 async function planTurn(said, langHint){
   const hint = LOCK || ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
@@ -403,7 +409,7 @@ async function startCall(){
   dc = pc.createDataChannel("oai-events");
   dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + ". Likely words: Quest Diagnostics, DMV."} : {model:"gpt-4o-mini-transcribe", prompt:"Quest Diagnostics, Quest appointment, blood test, DMV, passport appointment."}}}}}); window.__events.push({connected: true}); };
+      audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."} : {model:"gpt-4o-mini-transcribe", prompt:"Write exactly what is said, in the language spoken."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});
@@ -620,7 +626,7 @@ function layout(){ const st = $("stage"), lm = $("liveMode");
   const others = lm.offsetHeight - wrap.offsetHeight + rbh + 12;
   const s = Math.max(130, Math.min(st.clientWidth - 40, 400, st.clientHeight - others));
   wrap.style.width = wrap.style.height = Math.round(s) + "px"; sizeCanvas(); }
-if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe($("stage")); ro.observe($("runBox")); ro.observe($("tapHint")); ro.observe($("statusPill")); ro.observe($("ask")); }
+if (window.ResizeObserver) { const ro = new ResizeObserver(layout); ro.observe($("stage")); ro.observe($("runBox")); ro.observe($("tapHint")); ro.observe($("statusPill")); ro.observe($("ask")); ro.observe($("askHint")); }
 window.addEventListener("resize", layout); window.addEventListener("orientationchange", layout);
 new MutationObserver(layout).observe($("liveState"), {childList: true, characterData: true, subtree: true});
 layout(); requestAnimationFrame(frame);
@@ -656,7 +662,7 @@ $("msgForm").addEventListener("submit", e => { e.preventDefault(); const v = msg
   if (body.classList.contains("backup")) { $("txt").value = v; msg.value = ""; $("sendTyped").classList.add("hide"); $("send").click(); return; }
   if (!rtOn) { const h = $("tapHint"); h.classList.remove("flash"); void h.offsetWidth; h.classList.add("flash"); return; }
   msg.value = ""; $("sendTyped").classList.add("hide");
-  chat("user", v); lastUserText = v;
+  chat("user", v); lastUserText = v; lastUserUsed = false;   // the planner gets exactly what was typed
   send({type: "conversation.item.create", item: {type: "message", role: "user", content: [{type: "input_text", text: v}]}});
   requestResponse(); });
 })();

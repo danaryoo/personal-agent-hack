@@ -15,6 +15,7 @@ import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
 
+from .normalize import dob
 from .policy import ALLOWED_TASKS, clean_domains
 
 GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
@@ -264,7 +265,9 @@ def _seen(val: str, text: str) -> bool:
     s = str(val)
     digits = re.sub(r"\D", "", s)
     if "@" in s:
-        return s.lower().replace(" ", "") in text.lower().replace(" ", "").replace(" at ", "@")
+        heard = re.sub(r"\s+(at|arroba)\s+", "@", text.lower())
+        heard = re.sub(r"\s+(dot|punto)\s+", ".", heard)
+        return s.lower().replace(" ", "") in heard.replace(" ", "")
     if len(digits) >= 4:
         return digits in re.sub(r"\D", "", text)
     return True
@@ -400,6 +403,9 @@ def script_of(text: str, lang: str) -> str | None:
     if latin < len(letters) * 0.5:
         return "native"
     return "roman" if lang in ROMAN_LANGS else "latin"
+
+
+PERSONAL = ("address", "first_name", "last_name", "dob", "sex", "phone", "email")
 
 
 # ---- DEMO fake test profile: obviously fake, never a real person; placed in the area the user named ----
@@ -583,9 +589,13 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             if not (ready_before and task_type) or str(vals[k]).strip().lower() == str(val).strip().lower():
                 continue                      # at review the user may change any one detail; otherwise never overwrite
             out.setdefault("changed", []).append(k)
+        if k == "dob" and dob(val) and dob(val)[-4:] in alltext:
+            vals[k] = dob(val); continue                   # reformatted from words: its year was said
         if not _seen(val, alltext) and not (k == "zip" and tt == "quest" and (ex.get("values") or {}).get("city")):
             out.setdefault("rejected_values", []).append(k); continue         # a ZIP the model derived from a stated city is allowed
         vals[k] = norm_date_window(val) if k == "date_window" else str(val).strip()
+        if k in ("city", "first_name", "last_name", "address") and vals[k]:
+            vals[k] = vals[k].rstrip(" .,;!?\u0964")        # transcripts end sentences; form fields must not
         if vals[k] is None:
             vals.pop(k)
     und = str(ex.get("understood") or "")
@@ -665,7 +675,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                 vals[f] = str(dflt[f]); out.setdefault("inferred", []).append(f)
     # no loops: a field asked twice already gets a sensible default, or is reported once and then skipped
     for f in [f for f in req if not str(vals.get(f) or "").strip() and ask_n.get(f, 0) >= 2]:
-        if f in SLOT_DEFAULTS:
+        if f in SLOT_DEFAULTS and (demo or f not in PERSONAL):
             vals[f] = SLOT_DEFAULTS[f]
             out.setdefault("defaulted", []).append(f)
     if demo and tt in ("dmv", "passport") and str(vals.get("zip") or "").strip() and not re.fullmatch(r"\d{5}", str(vals["zip"])):
