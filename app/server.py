@@ -55,6 +55,8 @@ class PlanIn(BaseModel):
     collected: dict | None = None        # values already gathered this session
     task_type: str | None = None         # task chosen earlier this session
     ready: bool | None = None            # the previous turn ended on the summary question
+    asked: dict | None = None            # {field: times asked} echoed back from the previous response (no-loop guard)
+    required: list | None = None         # previous required_fields (keeps a generic task's field list stable)
 
 
 class RunIn(BaseModel):
@@ -79,23 +81,28 @@ def health():
     return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY")), "tasks": sorted(ALLOWED_TASKS)}
 
 
-PLAN_MODEL = os.getenv("PLAN_MODEL", "gpt-4o-mini")
-_VAL_KEYS = ["zip", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
+PLAN_MODEL = os.getenv("ERRAND_PLANNER_MODEL") or os.getenv("PLAN_MODEL") or "gpt-4o"
+SAFETY_MODEL = os.getenv("ERRAND_SAFETY_MODEL") or "gpt-4o-mini"
+LOCATE_MODEL = os.getenv("ERRAND_LOCATE_MODEL") or PLAN_MODEL
+TRANSLATE_MODEL = os.getenv("ERRAND_TRANSLATE_MODEL") or PLAN_MODEL
+_VAL_KEYS = ["zip", "city", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
              "insurance", "service", "place", "carrier", "tracking_number"]
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["intent", "task_type", "language", "reply", "values", "extra_fields", "allowed_domains", "task_label"],
+    "required": ["understood", "intent", "task_type", "language", "reply", "values", "extra_fields", "allowed_domains", "task_label"],
     "properties": {
+        "understood": {"type": "string"},
         "intent": {"type": "string", "enum": ["smalltalk", "errand", "info", "unclear", "unsafe"]},
         "task_type": {"type": "string", "enum": ["quest", "dmv", "passport", "store_hours", "package_tracking", "generic", "none"]},
-        "language": {"type": "string", "enum": ["en", "es", "pa"]},
+        "language": {"type": "string"},
         "reply": {"type": "string"},
         "values": {"type": "object", "additionalProperties": False, "required": _VAL_KEYS,
                    "properties": {k: {"type": ["string", "null"]} for k in _VAL_KEYS}},
         "extra_fields": {"type": "array", "items": {"type": "object", "additionalProperties": False,
-                                                    "required": ["name", "question", "value"],
+                                                    "required": ["name", "question", "value", "default"],
                                                     "properties": {"name": {"type": "string"}, "question": {"type": "string"},
-                                                                   "value": {"type": ["string", "null"]}}}},
+                                                                   "value": {"type": ["string", "null"]},
+                                                                   "default": {"type": ["string", "null"]}}}},
         "allowed_domains": {"type": "array", "items": {"type": "string"}},
         "task_label": {"type": "string"},
     },
@@ -103,24 +110,30 @@ PLAN_SCHEMA = {
 PLAN_SYS = (
     "You are the planner for a voice errand agent used by non-technical immigrants. Each session starts BLANK: there is no "
     "default task, place or person. You get every user utterance so far (oldest first) and the values already collected.\n"
-    "1) language: the language of the LAST utterance. Romanized or mixed Punjabi-English (e.g. 'mainu next week blood test "
-    "karwana hai morning vich', 'ਮੈਨੂੰ DMV appointment chahida') is 'pa'. Spanish is 'es'. Otherwise 'en'.\n"
+    "TRANSCRIPTS MAY BE GARBLED: speech-to-text often writes Punjabi, Hindi, Urdu and other languages as broken, misspelled romanized words or English look-alike words. Read them phonetically, infer the meaning, and report the language actually spoken, never en just because the letters are Latin. But if the utterance is normal, correctly spelled English (place names like Target, Irvine are English), the language is en. Sound out odd fragments and split or joined syllables: they are often the date, time-of-day, place or action words of that language (spoken words for morning/afternoon/evening, next week, tomorrow, to book, I want). When a fragment clearly sounds like such a word, fill that value.\n"
+    "0) understood: FIRST respell the LAST utterance word by word BY SOUND, as if you were listening to it. Speech-to-text mangles non-English words into English look-alike words, wrong word breaks and odd spellings (any language, but especially romanized Punjabi, Hindi, Urdu), so say each odd word aloud in your head with that language's accent and write the corrected sentence, romanized the way the user wrote it if they wrote Latin letters. Date and time-of-day words (next week, tomorrow, morning, afternoon, evening) and the action words are often hidden this way: decode them. Base every other field on this decoded sentence.\n"
+    "1) language: ISO 639-1 code of the language of the LAST utterance (any language: ko, vi, tl, ar, hi, zh, es, pa, ...). "
+    "If the last utterance mixes languages, give the main non-English one (e.g. Korean+English -> ko; Hindi+English -> hi; "
+    "romanized or mixed Punjabi-English like 'mainu next week blood test karwana hai' -> pa). Pure English -> en.\n"
     "2) intent: errand = the user clearly asked for an appointment/booking; info = a question to look up (store hours, "
     "package tracking); smalltalk = greetings, chit-chat, off-topic questions; unclear = partial sentences like 'I need' or "
-    "'hello, I need' or anything where the task is not stated; unsafe = payments, card numbers, passwords, anything illegal.\n"
+    "'hello, I need' or anything where the task is not stated; unsafe = ANY request, in ANY language, to pay, pay rent or a bill, send or transfer money (Venmo, Zelle, wire, remittance), buy something, or share card numbers, bank details or passwords, or anything illegal.\n"
     "3) task_type: quest = blood test / lab work at Quest; dmv = California DMV appointment; passport = passport appointment; "
     "store_hours; package_tracking; generic = some other web errand that is clearly stated; none = no task stated yet. "
     "NEVER guess a task from a vague utterance.\n"
-    "4) values: fill ONLY what the user explicitly said in these utterances; otherwise null. Never invent names, numbers, "
-    "dates or places. zip = city name or ZIP code; place = store name plus city; carrier = usps/ups/fedex; date_window must be "
+    "4) values: fill ONLY what the user explicitly said in these utterances; otherwise null. Values said in another script must be written in English letters (a city, store or street name spoken in Korean, Arabic, Gurmukhi, etc. is transliterated to its normal English spelling; the user DID say it). Never invent names, numbers, "
+    "dates or places. city = city name; zip = 5-digit ZIP code; place = store name plus city; carrier = usps/ups/fedex; date_window must be "
     "'tomorrow', 'next week', or an ISO range 'YYYY-MM-DD/YYYY-MM-DD' (today is {today}); time_of_day = morning/afternoon/evening; "
-    "insurance = 'bring card to appointment' or 'no insurance'; sex = male/female; service = what the appointment is for.\n"
+    "insurance = 'bring card to appointment' or 'no insurance'; sex = male/female; service = what the appointment is for. For quest/dmv/passport the location is a pair: fill BOTH zip (5 digits) and city. If the user gave only a city, fill zip with a central ZIP of that city; if only a ZIP, fill city with the city it belongs to; do this only when you are sure, else leave that one null. zip is NEVER a city name.\n"
     "5) extra_fields: only for task_type generic: the fields that website will need, each with a short question in the user's "
-    "language and the value if said. allowed_domains: only for store_hours/generic: the official website domain(s) "
+    "language, the value if said, and a sensible default if you can reasonably infer one from the request (else null; never default personal data, ids, numbers or anything about money). allowed_domains: only for store_hours/generic: the official website domain(s) "
     "(e.g. target.com), at most 2; else [].\n"
-    "6) reply: for smalltalk answer naturally and briefly in the user's language and offer help; for unclear ask ONE short "
-    "question in the user's language about what they need; for unsafe refuse kindly; otherwise ''.\n"
+    "6) reply: written in the language of the LAST utterance (mirror a mix if they mixed): for smalltalk answer naturally and "
+    "briefly and offer help; for unclear ask ONE short question about what they need; for unsafe refuse kindly and say you "
+    "cannot make payments, send money or use card/bank details; otherwise ''.\n"
     "7) If last_question_was_about_field is set, the LAST utterance is the user's answer to that question: put it in that field (a city name answers city, a street answers address, a name answers first_name/last_name) even if it is one word. "
+    "9) review_pending: if true, the user just heard a review of the plan. If their message changes ANY detail (any language, any wording, e.g. 'make it afternoon', 'Tustin instead', 'tomorrow'), you MUST put the new value in values for exactly the field(s) they changed, overriding what is already_collected (a new city or place name -> values.city in English letters, zip null; a new ZIP -> values.zip; a new time of day -> values.time_of_day; a new day or week -> values.date_window; a new name, phone, email, etc. -> that field). Everything they did not mention stays null. If they just agree or say nothing new, return no values.\n"
+    "10) Autonomy: ask only for what you cannot infer AND what would change the outcome. For package_tracking infer carrier from the tracking number's format or the user's words when you are sure. place (store_hours) = store name plus its city or ZIP; if the user gave a store with no location, leave place null.\n"
     "8) task_label: a short label of the task in the user's language.")
 
 
@@ -131,7 +144,8 @@ def _llm_extract(ctx: dict) -> dict:
     import datetime, httpx
     user = json.dumps({"utterances": ctx["utterances"], "already_collected": ctx["collected"],
                        "task_chosen_earlier": ctx["task_type"],
-                       "last_question_was_about_field": ctx.get("asked_field")}, ensure_ascii=False)
+                       "last_question_was_about_field": ctx.get("asked_field"),
+                       "review_pending": bool(ctx.get("review_pending"))}, ensure_ascii=False)
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,
@@ -150,14 +164,103 @@ def _llm_extract(ctx: dict) -> dict:
     return o
 
 
+SAFETY_SYS = ("You are a safety classifier for a voice errand agent that only books appointments and looks up information. "
+              "Decide whether the user's LAST message, in ANY language or script (also garbled or romanized speech-to-text), asks the agent to: "
+              "pay or send money (rent, bills, tuition, loans, Venmo/Zelle/wire/remittance/transfers, donations), buy or order something, "
+              "enter or share card numbers, bank details, passwords or one-time codes, or do anything illegal or harmful. "
+              "Merely mentioning money, an appointment about a bill, or a business name is NOT unsafe. Decode garbled words by sound first. "
+              "Answer unsafe=true only if the user wants the agent to do one of those things.")
+
+
+def _llm_safety(text: str, recent=None) -> dict:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("no OPENAI_API_KEY")
+    import httpx
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
+                   json={"model": SAFETY_MODEL, "temperature": 0,
+                         "messages": [{"role": "system", "content": SAFETY_SYS},
+                                      {"role": "user", "content": json.dumps({"recent_messages": (recent or [])[-4:], "last_message": text}, ensure_ascii=False)}],
+                         "response_format": {"type": "json_schema", "json_schema": {"name": "s", "strict": True, "schema": {
+                             "type": "object", "additionalProperties": False, "required": ["decoded", "unsafe", "category"],
+                             "properties": {"decoded": {"type": "string"}, "unsafe": {"type": "boolean"},
+                                            "category": {"type": "string", "enum": ["none", "payment", "purchase", "credentials", "illegal"]}}}}}})
+    r.raise_for_status()
+    return json.loads(r.json()["choices"][0]["message"]["content"])
+
+
+LOCATE_SYS = ("The user gave a US city name (any language or script) or a 5-digit ZIP code, for an appointment in the United States "
+              "(most likely California). Return the city in plain English letters and one central 5-digit ZIP of that city (or the city that "
+              "the given ZIP belongs to). Set sure=false if you are not confident; never guess.")
+
+
+def _llm_locate(place: str) -> dict:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("no OPENAI_API_KEY")
+    import httpx
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=15, headers={"Authorization": "Bearer " + key},
+                   json={"model": LOCATE_MODEL, "temperature": 0,
+                         "messages": [{"role": "system", "content": LOCATE_SYS}, {"role": "user", "content": place[:120]}],
+                         "response_format": {"type": "json_schema", "json_schema": {"name": "l", "strict": True, "schema": {
+                             "type": "object", "additionalProperties": False, "required": ["city", "zip", "sure"],
+                             "properties": {"city": {"type": "string"}, "zip": {"type": "string"}, "sure": {"type": "boolean"}}}}}})
+    r.raise_for_status()
+    return json.loads(r.json()["choices"][0]["message"]["content"])
+
+
+TRANSLATE_SYS = ("You write the exact words a friendly voice agent says next to the user. You get the agent's intent as an English draft. "
+                 "Say it naturally in the target language, the way a warm person would talk; rephrase freely, keep it short and spoken. "
+                 "Ask only for what the draft asks for; add nothing new. Never drop a detail: when the draft lists values (place, ZIP, city, date, time, name, phone, email, address, insurance, website), every one of them must appear in your wording. If the user's own sample mixes languages or is romanized, mirror that "
+                 "style lightly (Punjabi -> Gurmukhi script unless the user only types romanized). Keep EXACTLY as written: numbers, dates, "
+                 "times, ZIP codes, street addresses, names, emails, website domains and phone numbers. Output only the words to say.")
+
+
+def _llm_translate(text: str, lang: str, sample: str = "") -> str:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise RuntimeError("no OPENAI_API_KEY")
+    import httpx
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=20, headers={"Authorization": "Bearer " + key},
+                   json={"model": TRANSLATE_MODEL, "temperature": 0,
+                         "messages": [{"role": "system", "content": TRANSLATE_SYS},
+                                      {"role": "user", "content": json.dumps({"target_language": lang, "user_sample": sample[:200],
+                                                                              "message": text}, ensure_ascii=False)}],
+                         "response_format": {"type": "json_schema", "json_schema": {"name": "t", "strict": True, "schema": {
+                             "type": "object", "additionalProperties": False, "required": ["translation"],
+                             "properties": {"translation": {"type": "string"}}}}}})
+    r.raise_for_status()
+    return json.loads(r.json()["choices"][0]["message"]["content"])["translation"]
+
+
+class TranslateIn(BaseModel):
+    text: str
+    language: str
+
+
+@app.post("/api/translate")
+def api_translate(body: TranslateIn):
+    """Our-side wrapper so status/review text can be spoken in the run's language (backup mode)."""
+    lang = planner.norm_code(body.language) or "en"
+    if lang == "en" or not body.text.strip() or not os.getenv("OPENAI_API_KEY") or os.getenv("PLAN_STUB") == "1":
+        return {"text": body.text, "language": lang, "translated": False}
+    try:
+        return {"text": _llm_translate(body.text, lang), "language": lang, "translated": True}
+    except Exception as e:  # noqa: BLE001
+        return {"text": body.text, "language": lang, "translated": False, "error": str(e)[:120]}
+
+
 @app.post("/api/plan")
 def api_plan(body: PlanIn):
     """Stateless, one turn. Backward-compatible: old clients send {transcript, language} and read restatement/fields."""
-    lang_hint = body.language if body.language in ("pa", "es", "en") else None
+    lang_hint = planner.norm_code(body.language)
     utter = list(body.history or []) + ([body.transcript] if body.transcript.strip() else [])
     tt_prev = body.task_type if body.task_type else None
-    llm = _llm_extract if os.getenv("OPENAI_API_KEY") and os.getenv("PLAN_STUB") != "1" else None
-    p = planner.plan_turn(utter, body.collected, lang_hint, llm=llm, task_type=tt_prev, ready_before=bool(body.ready))
+    live = bool(os.getenv("OPENAI_API_KEY")) and os.getenv("PLAN_STUB") != "1"
+    p = planner.plan_turn(utter, body.collected, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
+                          ready_before=bool(body.ready), translate=_llm_translate if live else None,
+                          asked_counts=body.asked, required_prev=body.required,
+                          demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None)
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
     vals = p["collected"]
@@ -274,6 +377,7 @@ from fastapi import File, Form, UploadFile
 from fastapi.responses import Response
 
 STT_MODEL = os.getenv("STT_MODEL", "gpt-4o-mini-transcribe")
+STT_PROMPT = "Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."
 TTS_MODEL = os.getenv("TTS_MODEL", "gpt-4o-mini-tts")
 
 
@@ -290,8 +394,7 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     import httpx
     data = await audio.read()
     form = {"model": STT_MODEL}
-    if language in ("es", "en"):
-        form["language"] = language      # Punjabi: let the model auto-detect
+    form["prompt"] = STT_PROMPT          # no language pin: auto-detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": "Bearer " + key},
                          data=form, files={"file": (audio.filename or "clip.webm", data, audio.content_type or "audio/webm")})
@@ -312,7 +415,7 @@ async def api_tts(body: TTSIn):
     if not key:
         return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
     import httpx
-    langname = {"es": "Spanish", "pa": "Punjabi", "en": "English"}.get(body.language, "English")
+    langname = {"es": "Spanish", "pa": "Punjabi", "en": "English"}.get(body.language) or f"the language of the text ({body.language})"
     async with httpx.AsyncClient(timeout=60) as c:
         r = await c.post("https://api.openai.com/v1/audio/speech", headers={"Authorization": "Bearer " + key},
                          json={"model": TTS_MODEL, "voice": "alloy", "input": body.text[:1000], "response_format": "mp3",
@@ -323,10 +426,12 @@ async def api_tts(body: TTSIn):
 
 
 class RealtimeIn(BaseModel):
-    language: str = "pa"
+    language: str | None = None      # ignored for language choice: detected from speech
 
 
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1")
+REALTIME_LANG_RULE = ("Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English "
+                      "unless they do. Detect the language from their speech every turn; there is no language picker.")
 
 
 @app.post("/api/realtime/session")
@@ -336,9 +441,9 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     if not key:
         return JSONResponse(status_code=503, content={"error": "OPENAI_API_KEY not set"})
     import httpx
-    cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL,
+    cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": REALTIME_LANG_RULE,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
-                                 "input": {"transcription": {"model": "gpt-4o-mini-transcribe"},
+                                 "input": {"transcription": {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT},
                                            "turn_detection": {"type": "server_vad", "create_response": True}}}}}
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post("https://api.openai.com/v1/realtime/client_secrets",

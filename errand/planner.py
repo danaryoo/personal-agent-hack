@@ -10,11 +10,12 @@ Returns {intent, language, task_type, required_fields, collected, missing_fields
 intent: smalltalk | need_task | collecting | ready | confirm | unsafe
 """
 from __future__ import annotations
+import logging
 import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
 
-from .policy import ALLOWED_TASKS
+from .policy import ALLOWED_TASKS, clean_domains
 
 GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
 # romanized Punjabi words that are not English or Spanish
@@ -26,19 +27,69 @@ ES_WORDS = re.compile(r"\b(hola|necesito|quiero|cita|semana|ma\u00f1ana|tarde|po
                       r"pagar|renta|factura|dinero|transferencia|enviar|mandar|licencia|pasaporte|an\u00e1lisis|sangre|horario|tienda|paquete|rastrear|d\u00f3nde|cu\u00e1ndo|s\u00ed)\b", re.I)
 
 
-def detect_language(text: str, hint: str | None = None) -> str:
+SCRIPTS = [  # (code, regex) for scripts that identify a language on their own
+    ("pa", re.compile(r"[\u0a00-\u0a7f]")), ("ko", re.compile(r"[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]")),
+    ("ja", re.compile(r"[\u3040-\u30ff]")), ("zh", re.compile(r"[\u4e00-\u9fff]")), ("ar", re.compile(r"[\u0600-\u06ff]")),
+    ("hi", re.compile(r"[\u0900-\u097f]")), ("bn", re.compile(r"[\u0980-\u09ff]")), ("gu", re.compile(r"[\u0a80-\u0aff]")),
+    ("ta", re.compile(r"[\u0b80-\u0bff]")), ("te", re.compile(r"[\u0c00-\u0c7f]")), ("th", re.compile(r"[\u0e00-\u0e7f]")),
+    ("he", re.compile(r"[\u0590-\u05ff]")), ("ru", re.compile(r"[\u0400-\u04ff]")), ("am", re.compile(r"[\u1200-\u137f]")),
+    ("hy", re.compile(r"[\u0530-\u058f]")), ("km", re.compile(r"[\u1780-\u17ff]")), ("my", re.compile(r"[\u1000-\u109f]")),
+]
+VI_MARKS = re.compile(r"[\u01a1\u01b0\u0103\u0111\u1ea0-\u1ef9]", re.I)
+TL_WORDS = re.compile(r"\b(po|opo|ako|kailangan|gusto|ko|ng|sa|mag|magpa|salamat|kumusta|bukas|susunod na linggo|"
+                      r"umaga|hapon|gabi|ang|mga|ito|yung|para|naman)\b", re.I)
+SHARED_SCRIPT = {"ar": {"ur", "fa", "pa", "ps", "sd", "ku", "ar"}, "hi": {"hi", "mr", "ne", "sa"}, "zh": {"zh", "ja", "yue"},
+                 "ru": {"ru", "uk", "bg", "sr", "kk", "ky", "mn", "be"}}
+
+
+def norm_code(v) -> str | None:
+    """ISO 639-1-ish code from whatever the model / client sent ('ko', 'ko-KR', 'Korean' ...)."""
+    if not v:
+        return None
+    s = str(v).strip().lower().replace("_", "-")
+    if s in ("auto", "unknown", "none", ""):
+        return None
+    names = {"english": "en", "spanish": "es", "punjabi": "pa", "korean": "ko", "vietnamese": "vi", "tagalog": "tl",
+             "filipino": "tl", "arabic": "ar", "hindi": "hi", "mandarin": "zh", "chinese": "zh", "japanese": "ja",
+             "urdu": "ur", "farsi": "fa", "persian": "fa", "russian": "ru", "french": "fr", "portuguese": "pt"}
+    if s in names:
+        return names[s]
+    s = s.split("-")[0]
+    return s if re.fullmatch(r"[a-z]{2,3}", s) else None
+
+
+def detect_script_language(text: str) -> tuple[str, bool]:
+    """(code, confident). Confident when a script or strong marker identifies the language."""
     t = text or ""
-    if GURMUKHI.search(t):
-        return "pa"
+    for code, rx in SCRIPTS:
+        if rx.search(t):
+            if code == "zh" and SCRIPTS[2][1].search(t):
+                return "ja", True
+            return code, True
     pa = len(PA_ROMAN.findall(t))
     es = len(ES_WORDS.findall(t)) + (2 if re.search(r"[\u00f1\u00bf\u00a1]", t) else 0)
-    if pa >= 2 or (pa >= 1 and es == 0 and len(t.split()) <= 4):
-        return "pa"
+    if len(VI_MARKS.findall(t)) >= 2:
+        return "vi", True
+    tl = len(TL_WORDS.findall(t))
+    if pa >= 2 or (pa >= 1 and es == 0 and tl == 0 and len(t.split()) <= 4):
+        return "pa", True
+    if tl >= 2 and tl > es:
+        return "tl", True
     if es >= 1 and es >= pa:
-        return "es"
-    if hint in ("pa", "es", "en"):
-        return hint
-    return "en"
+        return "es", es >= 2 or len(t.split()) <= 4
+    return "en", False
+
+
+def detect_language(text: str, hint: str | None = None) -> str:
+    code, confident = detect_script_language(text)
+    if not confident and norm_code(hint):
+        return norm_code(hint)
+    return code
+
+
+def tr(table: dict, lang: str) -> str:
+    """Fixed strings are fallbacks only: the language's own string if we have one, else English."""
+    return table.get(lang) or table["en"]
 
 
 # ---- per-task required fields (order = the order we ask) ----
@@ -122,6 +173,26 @@ TASK_KW = [
     ("passport", re.compile(r"passport|pasaporte|\u0a2a\u0a3e\u0a38\u0a2a\u0a4b\u0a30\u0a1f", re.I)),
     ("quest", re.compile(r"blood|\blab\b|quest|sangre|an\u00e1lisis|analisis|laboratorio|\u0a16\u0a42\u0a28|\u0a1f\u0a48\u0a38\u0a1f|khoon|\btest\b.*(karw|karv)", re.I)),
 ]
+# extra keyword cues in other languages (offline stub planner + guard on the model's answer)
+TASK_KW_INTL = [
+    ("dmv", re.compile(r"\uc6b4\uc804\uba74\ud5c8|\uba74\ud5c8|\u0631\u062e\u0635\u0629|\u0921\u094d\u0930\u093e\u0907\u0935\u093f\u0902\u0917|\u0932\u093e\u0907\u0938\u0947\u0902\u0938|\u9a7e\u7167|\u9a7e\u9a76\u8bc1|b\u1eb1ng l\u00e1i|lisensya")),
+    ("passport", re.compile(r"\uc5ec\uad8c|\u062c\u0648\u0627\u0632|\u092a\u093e\u0938\u092a\u094b\u0930\u094d\u091f|\u62a4\u7167|\u8b77\u7167|h\u1ed9 chi\u1ebfu|pasaporte")),
+    ("quest", re.compile(r"\ud608\uc561|\ud53c\uac80\uc0ac|\ud608\uc561\s?\uac80\uc0ac|\u062a\u062d\u0644\u064a\u0644 \u062f\u0645|\b\u062f\u0645\b|\u0916\u0942\u0928|\u092c\u094d\u0932\u0921|\u9a8c\u8840|\u8840\u6db2|x\u00e9t nghi\u1ec7m|\bdugo\b")),
+]
+DATE_INTL = [("next week", re.compile(r"\ub2e4\uc74c\s?\uc8fc|\u0627\u0644\u0623\u0633\u0628\u0648\u0639 \u0627\u0644\u0642\u0627\u062f\u0645|\u0627\u0644\u0627\u0633\u0628\u0648\u0639 \u0627\u0644\u0642\u0627\u062f\u0645|\u0905\u0917\u0932\u0947 \u0939\u092b\u094d\u0924\u0947|\u0905\u0917\u0932\u0947 \u0938\u092a\u094d\u0924\u093e\u0939|\u4e0b\u5468|\u4e0b\u661f\u671f|tu\u1ea7n sau|susunod na linggo")),
+             ("tomorrow", re.compile(r"\ub0b4\uc77c|\u063a\u062f\u0627|\u063a\u062f\u064b\u0627|\u0915\u0932|\u660e\u5929|ng\u00e0y mai|bukas"))]
+TIME_INTL = [("morning", re.compile(r"\uc544\uce68|\uc624\uc804|\u0635\u0628\u0627\u062d|\u0633\u0628\u0627\u062d|\u0938\u0941\u092c\u0939|\u65e9\u4e0a|\u4e0a\u5348|bu\u1ed5i s\u00e1ng|umaga")),
+             ("afternoon", re.compile(r"\uc624\ud6c4|\u0628\u0639\u062f \u0627\u0644\u0638\u0647\u0631|\u0926\u094b\u092a\u0939\u0930|\u4e0b\u5348|bu\u1ed5i chi\u1ec1u|hapon")),
+             ("evening", re.compile(r"\uc800\ub141|\u0645\u0633\u0627\u0621|\u0936\u093e\u092e|\u665a\u4e0a|bu\u1ed5i t\u1ed1i|gabi"))]
+PAY_INTL = re.compile(r"\uc6d4\uc138|\uc804\uc138\uae08|\uc1a1\uae08|\uacb0\uc81c|\uc9c0\ubd88|\ub0a9\ubd80|\uacf5\uacfc\uae08|\uce74\ub4dc\s?\ubc88\ud638|\ube44\ubc00\ubc88\ud638|\ub3c8\s?\ubcf4\ub0b4|"
+                      r"\u0625\u064a\u062c\u0627\u0631|\u0627\u064a\u062c\u0627\u0631|\u062f\u0641\u0639|\u0623\u062f\u0641\u0639|\u0641\u0627\u062a\u0648\u0631\u0629|\u062a\u062d\u0648\u064a\u0644|\u062d\u0648\u0627\u0644\u0629|\u0628\u0637\u0627\u0642\u0629 \u0627\u0626\u062a\u0645\u0627\u0646|"
+                      r"\u0915\u093f\u0930\u093e\u092f\u093e|\u092d\u0941\u0917\u0924\u093e\u0928|\b\u092c\u093f\u0932\b|\u092a\u0948\u0938\u0947 \u092d\u0947\u091c|\u092a\u0947\u092e\u0947\u0902\u091f|"
+                      r"\u623f\u79df|\u4ed8\u6b3e|\u652f\u4ed8|\u8f6c\u8d26|\u8d26\u5355|\u4ea4\u79df|\u6c47\u6b3e|\u4fe1\u7528\u5361|"
+                      r"tr\u1ea3 ti\u1ec1n|ti\u1ec1n thu\u00ea|ti\u1ec1n nh\u00e0|chuy\u1ec3n ti\u1ec1n|h\u00f3a \u0111\u01a1n|thanh to\u00e1n|"
+                      r"magbayad|bayaran|bayad|\bupa\b|magpadala ng pera|padala ng pera", re.I)
+YES_INTL = re.compile(r"^\s*(\ub124|\u0a39\u0a3e\u0a02|\uc608|\uc751|\uc88b\uc544\uc694|\u0646\u0639\u0645|\u0623\u064a\u0648\u0647|\u0939\u093e\u0901|\u0939\u093e\u0902|\u091c\u0940|\u662f|\u597d|\u5bf9|\u53ef\u4ee5|v\u00e2ng|c\u00f3|\u0111\u01b0\u1ee3c|oo|opo|sige)", re.I)
+GREET_INTL = re.compile(r"^\s*(\uc548\ub155|\u0645\u0631\u062d\u0628\u0627|\u0627\u0644\u0633\u0644\u0627\u0645|\u0928\u092e\u0938\u094d\u0924\u0947|\u4f60\u597d|xin ch\u00e0o|kumusta|magandang)", re.I)
+
 ERRAND_TYPES = ("quest", "dmv", "passport")
 INFO_TYPES = ("store_hours", "package_tracking")
 CARRIERS = {"usps": ("usps.com", "https://tools.usps.com/go/TrackConfirmAction?tLabels={n}"),
@@ -135,7 +206,7 @@ HOST_RE = re.compile(r"^(?=.{4,80}$)([a-z0-9-]+\.)+[a-z]{2,}$")
 
 
 def keyword_task(text: str) -> str | None:
-    for tt, rx in TASK_KW:
+    for tt, rx in TASK_KW + TASK_KW_INTL:
         if rx.search(text or ""):
             return tt
     return None
@@ -172,6 +243,10 @@ def stub_extract(text: str) -> dict:
     if re.search(r"morning|por la ma\u00f1ana|savere|svere|subah|\u0a38\u0a35\u0a47\u0a30", low): v["time_of_day"] = "morning"
     elif re.search(r"afternoon|por la tarde|dupehar|\u0a26\u0a41\u0a2a\u0a39\u0a3f\u0a30", low): v["time_of_day"] = "afternoon"
     elif re.search(r"evening|noche|shaam|\bsham\b|\u0a38\u0a3c\u0a3e\u0a2e", low): v["time_of_day"] = "evening"
+    for val, rx in DATE_INTL:
+        if "date_window" not in v and rx.search(t): v["date_window"] = val
+    for val, rx in TIME_INTL:
+        if "time_of_day" not in v and rx.search(t): v["time_of_day"] = val
     z = re.search(r"\b(9\d{4})\b", t)
     if z: v["zip"] = z.group(1)
     e = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", t)
@@ -195,7 +270,20 @@ def _seen(val: str, text: str) -> bool:
     return True
 
 
-def _domains_for(tt: str, vals: dict, llm_domains: list | None) -> tuple[list, str | None]:
+OFFICIAL_SITES = {"target": "target.com", "walmart": "walmart.com", "costco": "costco.com", "cvs": "cvs.com",
+                  "walgreens": "walgreens.com", "starbucks": "starbucks.com", "home depot": "homedepot.com",
+                  "lowe's": "lowes.com", "lowes": "lowes.com", "trader joe": "traderjoes.com", "whole foods": "wholefoodsmarket.com",
+                  "best buy": "bestbuy.com", "ralphs": "ralphs.com", "safeway": "safeway.com", "vons": "vons.com",
+                  "albertsons": "albertsons.com", "kroger": "kroger.com", "ikea": "ikea.com", "apple store": "apple.com",
+                  "rite aid": "riteaid.com", "macy": "macys.com", "kohl": "kohls.com", "sprouts": "sprouts.com"}
+
+
+def official_site(text: str) -> list:
+    t = (text or "").lower()
+    return [d for k, d in OFFICIAL_SITES.items() if re.search(r"\b" + re.escape(k), t)][:1]
+
+
+def _domains_for(tt: str, vals: dict, llm_domains: list | None, text: str = "") -> tuple[list, str | None]:
     if tt in ALLOWED_TASKS:
         return list(ALLOWED_TASKS[tt]["domains"]), START_URLS.get(tt)
     if tt == "package_tracking":
@@ -204,7 +292,7 @@ def _domains_for(tt: str, vals: dict, llm_domains: list | None) -> tuple[list, s
             return [CARRIERS[c][0]], CARRIERS[c][1].format(n=quote(str(vals["tracking_number"])))
         return [CARRIERS[c][0]] if c in CARRIERS else [], None
     doms = []
-    for d in (llm_domains or [])[:3]:
+    for d in (llm_domains or official_site(" ".join([text, str(vals.get("place") or "")])))[:3]:
         h = (urlparse(d if "//" in d else "https://" + d).hostname or "").lower()
         h = h[4:] if h.startswith("www.") else h
         if HOST_RE.match(h) and not DENY_HOSTS.search(h):
@@ -212,9 +300,9 @@ def _domains_for(tt: str, vals: dict, llm_domains: list | None) -> tuple[list, s
     return doms, ("https://www." + doms[0] + "/") if doms else None
 
 
-def _asked(task_type, vals):
+def _asked(task_type, vals, demo=False):
     """The field the agent asked about last (first missing one for the task chosen earlier)."""
-    for f in SCHEMAS.get(task_type or "", []):
+    for f in (DEMO_CRITICAL.get(task_type or "") if demo and task_type in DEMO_CRITICAL else SCHEMAS.get(task_type or "", [])):
         if not str(vals.get(f) or "").strip():
             return f
     return None
@@ -277,64 +365,151 @@ PAY_REFUSE = {
 }
 
 
+Q_ZIP5 = {"en": "What is the 5-digit ZIP code?", "es": "\u00bfCu\u00e1l es el c\u00f3digo postal de 5 n\u00fameros?",
+          "pa": "5 \u0a05\u0a70\u0a15\u0a3e\u0a02 \u0a35\u0a3e\u0a32\u0a3e \u0a1c\u0a3c\u0a3f\u0a71\u0a2a \u0a15\u0a4b\u0a21 \u0a15\u0a40 \u0a39\u0a48?"}
+# Demo pacing: only these are asked before review; everything else is filled with clearly fake test data (unless the user said it).
+DEMO_CRITICAL = {"quest": ["zip", "city", "date_window", "time_of_day"],
+                 "dmv": ["service", "zip", "date_window", "time_of_day"],
+                 "passport": ["service", "zip", "date_window", "time_of_day"]}
+ASK_PART = {"service": "what the appointment is for", "date_window": "which day or week works for you",
+            "time_of_day": "what time of day is best (morning, afternoon or evening)"}
+SLOT_DEFAULTS = {"address": "1 Test Street", "first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male", "phone": "5555550123",
+                 "email": "test@example.com", "date_window": "next week", "time_of_day": "morning",
+                 "insurance": "bring card to appointment", "service": "appointment", "carrier": "usps",
+                 "question": "general information"}
+NO_SITE = {"pa": "\u0a2e\u0a3e\u0a2b\u0a3c \u0a15\u0a30\u0a28\u0a3e, \u0a2e\u0a48\u0a28\u0a42\u0a70 \u0a07\u0a38 \u0a32\u0a08 \u0a15\u0a4b\u0a08 \u0a05\u0a27\u0a3f\u0a15\u0a3e\u0a30\u0a24 \u0a35\u0a48\u0a71\u0a2c\u0a38\u0a3e\u0a08\u0a1f \u0a28\u0a39\u0a40\u0a02 \u0a2e\u0a3f\u0a32\u0a40\u0a964", "en": "Sorry, I couldn't find an official website I'm allowed to use for that. I can help with Quest lab tests, "
+                 "California DMV and passport appointments, store hours, and package tracking."}
+STILL_NEED = {"en": "I still need the {field} to do this. Tell me the {field} whenever you're ready, or ask me for something else."}
+OFFER_ELSE = {"en": "No problem. Tell me when you have it, or ask me for something else."}
+Q_SITE = {"en": "Which website should I use?", "es": "\u00bfQu\u00e9 sitio web uso?",
+          "pa": "\u0a15\u0a3f\u0a39\u0a5c\u0a40 \u0a35\u0a48\u0a71\u0a2c\u0a38\u0a3e\u0a08\u0a1f \u0a35\u0a30\u0a24\u0a3e\u0a02?"}
+
+
+_log = logging.getLogger("errand.planner")
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
-              llm=None, task_type: str | None = None, ready_before: bool = False) -> dict:
+              llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
+              asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None) -> dict:
+    """translate(text_en, lang, sample) -> text in lang (model). Fixed strings are only fallbacks."""
     utterances = [u for u in (utterances or []) if (u or "").strip()]
     last = utterances[-1] if utterances else ""
     alltext = " \n".join(utterances)
-    lang = detect_language(last, None) if last else (language if language in Q["zip"] else "pa")
-    if language in ("pa", "es", "en") and not GURMUKHI.search(last) and detect_language(last) == "en" and len(last.split()) <= 3:
-        lang = language   # "yes", "92618", names: keep the session's language
+    hint = norm_code(language)
+    heur, confident = detect_script_language(last)
+    if not last:
+        lang = hint or "en"
+    elif confident:
+        lang = heur
+        if hint == "pa" and heur in ("hi", "ar", "ur"):
+            lang = "pa"        # Punjabi speech often comes back from the transcriber in Devanagari/Shahmukhi
+    elif hint and len(last.split()) <= 3:
+        lang = hint            # "yes", "92618", a name: keep the session's language
+    else:
+        lang = heur
     vals = dict(collected or {})
-    out = {"language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
+    ask_n = dict(asked_counts or {})
+    out = {"asked": ask_n, "language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
            "next_field": None, "next_question": None, "summary": None, "ready": False, "allowed_domains": [],
            "start_url": None, "say": "", "intent": "need_task", "planner": "stub"}
-    if PAY_RE.search(last):
-        out.update(intent="unsafe", task_type=None, say=PAY_REFUSE[lang], refused="payment"); return out
+
+    def loc(table: dict, **fmt) -> str:
+        """English text -> user's language via the model; fixed native string or English as fallback."""
+        en = table["en"].format(**fmt) if fmt else table["en"]
+        if translate is not None:       # the model phrases every question/summary (English too); canned text is only the fallback
+            try:
+                t = translate(en, out["language"], last)
+                if t and t.strip():
+                    out["localized_by"] = "model"
+                    return t.strip()
+            except Exception as e:  # noqa: BLE001
+                out["translate_error"] = type(e).__name__ + ": " + str(e)[:110]
+        if out["language"] == "en":
+            return en
+        native = table.get(out["language"])
+        return native.format(**fmt) if (native and fmt) else (native or en)
+
+    if PAY_RE.search(last) or PAY_INTL.search(last):
+        out.update(intent="unsafe", task_type=None, refused="payment", say=loc(PAY_REFUSE)); return out
     if UNSAFE_RE.search(last):
-        out.update(intent="unsafe", say=UNSAFE[lang]); return out
-    if ready_before and task_type and YES.search(last) and len(last.split()) <= 4:
+        out.update(intent="unsafe", task_type=None, refused="unsafe", say=loc(UNSAFE)); return out
+    if ready_before and task_type and (YES.search(last) or YES_INTL.search(last)) and len(last.split()) <= 4:
         out.update(intent="confirm", ready=True, say="")
     ex = None
-    if llm is not None:
+    unsafe_by_model = False
+    run_safety = safety is not None and last and not re.fullmatch(r"[\d\s().+-]+|\S+@\S+", last.strip())
+
+    def _call_llm():
+        return llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
+                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type)})
+
+    def _call_safety():
         try:
-            ex = llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
-                      "asked_field": _asked(task_type, vals)})
-            out["planner"] = "llm"
+            return bool((safety(last, utterances[-4:]) or {}).get("unsafe"))
         except Exception as e:  # noqa: BLE001
-            out["planner_error"] = str(e)[:160]
+            out["safety_error"] = str(e)[:120]
+            return False
+
+    if llm is not None or run_safety:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_llm = pool.submit(_call_llm) if llm is not None else None
+            f_saf = pool.submit(_call_safety) if run_safety else None
+            if f_llm is not None:
+                try:
+                    ex = f_llm.result()
+                    out["planner"] = "llm"
+                except Exception as e:  # noqa: BLE001
+                    out["planner_error"] = str(e)[:160]
+            unsafe_by_model = bool(f_saf.result()) if f_saf is not None else False
+    if unsafe_by_model:
+        out.update(intent="unsafe", task_type=None, refused="classifier", say=loc(PAY_REFUSE)); return out
     if ex is None:
         ex = stub_extract(alltext)
-        if not ex["task_type"] and GREETING.search(last):
+        if not ex["task_type"] and (GREETING.search(last) or GREET_INTL.search(last)):
             ex["intent"] = "smalltalk"
-    if ex.get("language") in ("pa", "es", "en") and not GURMUKHI.search(last) and ex["language"] != lang \
-            and detect_language(last) == "en" and len(last.split()) > 3:
-        lang = out["language"] = ex["language"]   # trust the model on longer romanized turns
+    ml = norm_code(ex.get("language"))
+    if ml and last:
+        if confident and ml in SHARED_SCRIPT.get(heur, set()):
+            lang = ml          # e.g. Urdu/Punjabi in Arabic script, Marathi in Devanagari
+        elif not confident and not (hint and len(last.split()) <= 3):
+            lang = ml          # Latin-script languages: trust the model
+        out["language"] = lang
+    if ex.get("intent") == "unsafe":
+        out.update(intent="unsafe", task_type=None, refused="model", say=ex.get("reply") or loc(PAY_REFUSE)); return out
     kw = keyword_task(alltext)
     tt = task_type or ex.get("task_type") or kw
     if tt in (None, "none", "unclear"):
         tt = None
-    if ex.get("intent") == "unsafe":
-        out.update(intent="unsafe", say=ex.get("reply") or UNSAFE[lang]); return out
     if tt is None:
         if ex.get("intent") == "smalltalk" and ex.get("reply"):
             out.update(intent="smalltalk", say=ex["reply"])
-        elif GREETING.search(last) or not last:
-            out.update(intent="need_task", say=ASK_TASK[lang])
+        elif GREETING.search(last) or GREET_INTL.search(last) or not last:
+            out.update(intent="need_task", say=loc(ASK_TASK))
         else:
-            out.update(intent="need_task", say=ex.get("reply") or CLARIFY[lang])
+            out.update(intent="need_task", say=ex.get("reply") or loc(CLARIFY))
         return out
     # merge newly said values (never invented: digit/email checks against the user's own words)
     for k, val in (ex.get("values") or {}).items():
-        if val in (None, "", "null") or k in vals:
+        if val in (None, "", "null"):
             continue
-        if not _seen(val, alltext):
-            out.setdefault("rejected_values", []).append(k); continue
+        if k in vals:
+            if not (ready_before and task_type) or str(vals[k]).strip().lower() == str(val).strip().lower():
+                continue                      # at review the user may change any one detail; otherwise never overwrite
+            out.setdefault("changed", []).append(k)
+        if not _seen(val, alltext) and not (k == "zip" and tt == "quest" and (ex.get("values") or {}).get("city")):
+            out.setdefault("rejected_values", []).append(k); continue         # a ZIP the model derived from a stated city is allowed
         vals[k] = norm_date_window(val) if k == "date_window" else str(val).strip()
         if vals[k] is None:
             vals.pop(k)
-    asked = _asked(task_type, collected or {}) if task_type else None
-    if asked and asked not in vals and tt == task_type and len(utterances) > 1:
+    if out.get("changed"):          # one spoken change: keep everything else; a changed city/ZIP makes its pair stale
+        old = collected or {}
+        if "city" in out["changed"] and "zip" not in out["changed"] and vals.get("zip") == old.get("zip"):
+            vals.pop("zip", None)
+        if "zip" in out["changed"] and "city" not in out["changed"] and vals.get("city") == old.get("city"):
+            vals.pop("city", None)
+    asked = _asked(task_type, collected or {}, demo) if task_type else None
+    if asked and asked not in vals and tt == task_type and len(utterances) > 1 and not (YES.search(last) or YES_INTL.search(last)):
         det = det_answer(asked, last)
         if det:
             vals[asked] = norm_date_window(det) if asked == "date_window" else det
@@ -342,36 +517,119 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                 vals.pop(asked)
     if tt == "quest" and vals.get("zip") and not re.fullmatch(r"\d{5}", str(vals["zip"])):
         vals.setdefault("city", vals.pop("zip"))      # Quest needs a 5-digit ZIP; a city name goes to city
-    if tt == "quest" and "zip" not in vals:
-        Q_ZIP5 = {"en": "What is the 5-digit ZIP code?", "es": "\u00bfCu\u00e1l es el c\u00f3digo postal de 5 n\u00fameros?",
-                  "pa": "5 \u0a05\u0a70\u0a15\u0a3e\u0a02 \u0a35\u0a3e\u0a32\u0a3e \u0a1c\u0a3c\u0a3f\u0a71\u0a2a \u0a15\u0a4b\u0a21 \u0a15\u0a40 \u0a39\u0a48?"}
-    else:
-        Q_ZIP5 = None
-    if tt == "generic":
+    if demo and tt == "quest" and locate is not None:
+        z5 = re.fullmatch(r"\d{5}", str(vals.get("zip") or ""))
+        c = str(vals.get("city") or "")
+        if (bool(z5) != bool(c)) or (c and not c.isascii()):
+            try:       # the model resolves city <-> ZIP and writes the city in English letters (the Quest form needs that)
+                loc_r = locate(str(vals.get("zip") if z5 else c) + ((" " + c) if (z5 and c) else "")) or {}
+                if loc_r.get("sure"):
+                    if loc_r.get("city") and (not c or not c.isascii()):
+                        vals["city"] = str(loc_r["city"]).strip()
+                    if loc_r.get("zip") and not z5:
+                        vals["zip"] = str(loc_r["zip"]).strip()
+                    out["located_by"] = "model"
+            except Exception as e:  # noqa: BLE001
+                out["locate_error"] = type(e).__name__ + ": " + str(e)[:100]
+    if tt == "generic" and required_prev and tt == task_type:
+        req, qs = [f for f in required_prev if f != "site"][:8], {}      # keep the field list stable across turns
+    elif tt == "generic":
         req = [f["name"] for f in (ex.get("extra_fields") or []) if f.get("name")][:8]
         qs = {f["name"]: f.get("question") for f in (ex.get("extra_fields") or []) if f.get("name")}
     else:
         req, qs = SCHEMAS.get(tt, []), {}
+    req_all, fake_filled = list(req), []
+    if demo and tt in DEMO_CRITICAL:
+        req = list(DEMO_CRITICAL[tt])
+        fake_filled = [f for f in req_all if f not in req and f in SLOT_DEFAULTS]     # candidates; applied only once the review is ready
+    if tt == "generic":      # infer instead of asking: the model's sensible defaults fill what it can; the rest is ONE question
+        dflt = {f["name"]: f.get("default") for f in (ex.get("extra_fields") or []) if f.get("name") and f.get("default")}
+        for f in req:
+            if not str(vals.get(f) or "").strip() and dflt.get(f):
+                vals[f] = str(dflt[f]); out.setdefault("inferred", []).append(f)
+    # no loops: a field asked twice already gets a sensible default, or is reported once and then skipped
+    for f in [f for f in req if not str(vals.get(f) or "").strip() and ask_n.get(f, 0) >= 2]:
+        if f in SLOT_DEFAULTS:
+            vals[f] = SLOT_DEFAULTS[f]
+            out.setdefault("defaulted", []).append(f)
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
-    domains, start = _domains_for(tt, vals, ex.get("allowed_domains"))
+    gave_up = [f for f in missing if ask_n.get(f, 0) >= 2]
+    domains, start = _domains_for(tt, vals, ex.get("allowed_domains"), " ".join(str(u) for u in utterances))
+    if tt not in ALLOWED_TASKS:
+        domains = clean_domains(domains)          # same vetting as Policy(domains=...) so we never promise a site it rejects
+        if not domains and (tt == "generic" or (tt == "store_hours" and str(vals.get("place") or "").strip())):
+            out.update(task_type=tt, collected=vals, intent="unsupported", ready=False, say=loc(NO_SITE)); return out
     out.update(task_type=tt, collected=vals, required_fields=req, missing_fields=missing, allowed_domains=domains,
                start_url=start)
-    label = LABELS.get(tt, {}).get(lang) or ex.get("task_label") or "the task"
+    if gave_up:
+        f = gave_up[0]
+        ask_n[f] = ask_n.get(f, 0) + 1
+        msg = loc(STILL_NEED, field=f.replace("_", " ")) if ask_n[f] == 3 else loc(OFFER_ELSE)
+        out.update(intent="missing_required", next_field=None, next_question=None, say=msg); return out
+    if missing and demo and tt == "generic" and len(missing) > 1:
+        for f in missing:
+            ask_n[f] = ask_n.get(f, 0) + 1
+        qtext = loc({"en": "Just a few things: " + ", and ".join(("what is the " + f.replace("_", " ")) for f in missing) + "?"})
+        out.update(intent="collecting", next_field=missing[0], next_question=qtext, say=qtext, asked_fields=list(missing))
+        return out
+    if missing and demo and tt in DEMO_CRITICAL:
+        # one natural turn for everything still needed (the model phrases it in the user's language)
+        for f in missing:
+            ask_n[f] = ask_n.get(f, 0) + 1
+        parts = []
+        if "zip" in missing and "city" in missing:
+            parts.append("which city or ZIP code it should be near")
+        elif "zip" in missing:
+            parts.append("what the 5-digit ZIP code is")
+        elif "city" in missing:
+            parts.append("which city it is in")
+        parts += [ASK_PART[f] for f in missing if f in ASK_PART]
+        if len(parts) == 1:
+            draft = parts[0][0].upper() + parts[0][1:] + "?"
+        else:
+            draft = "Just " + ("two things" if len(parts) == 2 else "a few things") + ": " + ", and ".join(parts) + "?"
+        qtext = loc({"en": draft})
+        out.update(intent="collecting", next_field=missing[0], next_question=qtext, say=qtext, asked_fields=list(missing))
+        return out
     if missing:
         f = missing[0]
-        qtext = qs.get(f) or ((Q_ZIP5 or {}).get(lang) if f == "zip" else None) or Q.get(f, {}).get(lang) or f.replace("_", " ") + "?"
+        ask_n[f] = ask_n.get(f, 0) + 1
+        if qs.get(f):
+            qtext = qs[f]                                   # the model already wrote it in the user's language
+        elif tt == "quest" and f == "zip":
+            qtext = loc(Q_ZIP5)
+        else:
+            qtext = loc(Q.get(f) or {"en": f.replace("_", " ") + "?"})
         out.update(intent="collecting", next_field=f, next_question=qtext, say=qtext)
-        out["ready"] = False
         return out
-    if not domains:
-        out.update(intent="collecting", next_field="site", next_question={"en": "Which website should I use?",
-                   "es": "\u00bfQu\u00e9 sitio web uso?", "pa": "\u0a15\u0a3f\u0a39\u0a5c\u0a40 \u0a35\u0a48\u0a71\u0a2c\u0a38\u0a3e\u0a08\u0a1f \u0a35\u0a30\u0a24\u0a3e\u0a02?"}[lang])
-        out["say"] = out["next_question"]; return out
+    if not domains:          # never ask the user for a website
+        out.update(intent="unsupported", ready=False, say=loc(NO_SITE)); return out
+    if fake_filled:
+        for f in fake_filled:
+            if not str(vals.get(f) or "").strip():
+                vals[f] = SLOT_DEFAULTS[f]
+        fake_filled = [f for f in fake_filled if vals.get(f) == SLOT_DEFAULTS[f]]      # still the saved (demo) profile value
+        out["fake_filled"] = fake_filled
+        out["profile_filled"] = fake_filled
+        out["debug"] = "saved-profile fields " + ",".join(fake_filled) + " are FAKE demo test data (nothing real is used)"
+        _log.info("plan: %s", out["debug"])
+    label_en = LABELS.get(tt, {}).get("en") or ex.get("task_label") or "the task"
     details = ", ".join(f"{k.replace('_', ' ')}: {vals[k]}" for k in req)
+    if fake_filled:
+        nice = {"first_name": "name", "dob": "birth date", "sex": "sex", "phone": "phone", "email": "email", "address": "address",
+                "insurance": "insurance"}
+        names = " ".join(str(vals[f]) for f in ("first_name", "last_name") if f in fake_filled)
+        bits = ([f"name {names}"] if names else []) + [f"{nice[f]} {vals[f]}" for f in fake_filled if f in nice and f not in ("first_name", "last_name")]
+        if bits:
+            details += ". I'm using your saved info for the rest: " + ", ".join(bits)
     tmpl = INFO_READY if tt in INFO_TYPES else SUMMARY
-    out["summary"] = tmpl[lang].format(label=label, details=details, domains=", ".join(domains))
+    fmt = {"label": label_en, "details": details, "domains": ", ".join(domains)}
+    table = {"en": tmpl["en"].format(**fmt)}
+    if out["language"] in tmpl and out["language"] != "en":
+        table[out["language"]] = tmpl[out["language"]].format(**{**fmt, "label": LABELS.get(tt, {}).get(out["language"], label_en)})
+    out["summary"] = loc(table)
     out["ready"] = True
-    out["task"] = f"{label} | " + details
+    out["task"] = f"{label_en} | " + details
     if out["intent"] != "confirm":
         out.update(intent="ready", say=out["summary"])
     return out

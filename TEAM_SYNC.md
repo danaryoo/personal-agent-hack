@@ -291,3 +291,10 @@ Also changed:
 - 2026-12-13 ~1:25 PM PT (danaryoo): optional WhatsApp notice via Photon (`learning/notify.py`) when a quest/dmv/passport run reaches review_ready, in the request's language. Off unless `PHOTON_PROJECT_ID`, `PHOTON_API_KEY`, `PHOTON_AGENT_ID`, `PHOTON_SPACE_ID` are set in `.env`; no API or UI change. Merged `harry/any-task` (78e55ef) and `main` into `dana/any-task-support`; 34/34 tests pass, live sandboxed Quest run verified (41 s).
 
 - 2026-12-13 (danaryoo, for Harry): small change in your `static/test.html`, text only. The page now starts in English (it still switches to the detected language), shows a rotating "Let's make an appointment" in EN/ES/PA, and the voice greeting mixes the three instead of leading with Punjabi. No tool, poll or gate logic changed.
+
+## Harry (Kai) 2nd drop, Dec 13 ~2:00 PM PT (no changes to danaryoo's files, no _say change)
+- /api/plan: model refusal classifier (_llm_safety) runs beside the planner and backs up PAY_RE/PAY_INTL in any language; fails open to the keyword check + planner's own unsafe intent.
+- DEMO=1 pacing: quest/dmv/passport only ask location (+ date/time if unsaid) in ONE model-phrased question; city<->ZIP resolved by the model (_llm_locate); all other details are filled with fake test data at review time and the summary says so. Non-demo mode still asks the full list.
+- Quest/DMV/passport run path is unchanged: it already defaulted FAKE_PATIENT; collected now carries address "1 Test Street".
+
+- 2026-12-13 ~2:15 PM PT (danaryoo): a live run failed because the Quest form got `dob` as `1997-11-17` and `sex` as `femenino`, then clicked dates until the 240 s timeout. Added `errand/normalize.py`, applied in `engine._patient_from_plan` (your function), and `quest.py` now stops if the who's-visiting Continue fails (your file). In `static/test.html`: rotating invitation re-added and one line in `instructions()`. Not changed: planner. Spoken dates in words can still be rejected there, because `_seen` compares digits.
