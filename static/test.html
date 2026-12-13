@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pa"><head><meta charset="utf-8">
+<html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -85,13 +85,13 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
 @media (prefers-reduced-motion:reduce){#tapHint.flash{animation:none}}
 </style></head>
 <body><div id="app">
-<div id="top"><h1 id="title">ਕੰਮ ਵਾਲਾ ਏਜੰਟ</h1></div>
+<div id="top"><h1 id="title"></h1></div>
 
 <main id="stage">
 <!-- LIVE VOICE (Realtime) -->
 <section id="liveMode">
-  <div id="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><button id="talk" class="bigbtn-orb" aria-label="Talk to agent">📞 Talk to agent</button></div>
-  <div id="tapHint"><b>Tap to talk</b><span>ਗੱਲ ਕਰਨ ਲਈ ਦਬਾਓ</span></div>
+  <div id="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><button id="talk" class="bigbtn-orb" aria-label="Tap to talk">Tap to talk</button></div>
+  <div id="tapHint"><b>Tap to talk</b></div>
   <div id="statusPill"><span class="dot"></span><span id="liveState"></span></div>
   <audio id="remoteAudio" autoplay playsinline></audio>
 </section>
@@ -104,10 +104,10 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
 
 <div id="sheet">
 <p class="hide" id="log"></p>
-<div class="card hide" id="chatCard"><div class="muted" id="chatL">ਗੱਲਬਾਤ</div><div id="chat"></div></div>
+<div class="card hide" id="chatCard"><div class="muted" id="chatL"></div><div id="chat"></div></div>
 <!-- BACKUP: push-to-talk -->
 <section id="backupMode" class="hide">
-  <button id="mic" class="bigbtn">🎙️ ਬੋਲੋ</button>
+  <button id="mic" class="bigbtn">🎙️</button>
   <div class="muted" id="micHint"></div>
   <div class="row hide"><input type="text" id="txt" placeholder=""><button id="send">➤</button></div>
   <section id="planBox" class="card hide">
@@ -135,7 +135,7 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
   </div>
   <form class="pill" id="msgForm" autocomplete="off">
     <button type="button" class="ibtn" id="plusBtn" aria-label="More" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-    <input id="msg" type="text" enterkeyhint="send" placeholder="Send a message" aria-label="Send a message" autocomplete="off" autocapitalize="sentences">
+    <input id="msg" type="text" enterkeyhint="send" placeholder="" aria-label="Message" autocomplete="off" autocapitalize="sentences">
     <button type="submit" class="ibtn hide" id="sendTyped" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
   <button type="button" class="ibtn circ" id="muteBtn" aria-label="Mute microphone" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
@@ -144,20 +144,24 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
 </div>
 <script>
 const T = {
- pa:{chat:"ਗੱਲਬਾਤ", ask:"ਕੀ ਮੈਂ ਇਹ ਕੰਮ ਕਰਾਂ?", steps:"ਕਦਮ", idle:"ਗੱਲ ਕਰਨ ਲਈ ਬਟਨ ਦਬਾਓ", title:"ਕੰਮ ਵਾਲਾ ਏਜੰਟ", talk:"📞 ਏਜੰਟ ਨਾਲ ਗੱਲ ਕਰੋ", hang:"⏹ ਗੱਲ ਖ਼ਤਮ ਕਰੋ", mic:"🎙️ ਬੋਲੋ", hint:"ਬਟਨ ਦਬਾ ਕੇ ਬੋਲੋ, ਫਿਰ ਦੁਬਾਰਾ ਦਬਾਓ", ph:"ਜਾਂ ਇੱਥੇ ਲਿਖੋ", said:"ਤੁਸੀਂ ਕਿਹਾ:", run:"ਇਹ ਕੰਮ ਕਰੋ", review:"ਜਾਂਚ ਵਾਲਾ ਪੰਨਾ:", yes:"ਹਾਂ", no:"ਨਹੀਂ", disabled:"ਟੈਸਟ ਵਿੱਚ ਪੱਕਾ ਕਰਨਾ ਬੰਦ ਹੈ; ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੇ ਰੁਕ ਗਏ", cancelled:"ਠੀਕ ਹੈ, ਰੱਦ ਕਰ ਦਿੱਤਾ", tapyes:"ਮੈਂ ਸਮਝ ਨਹੀਂ ਸਕਿਆ। ਕਿਰਪਾ ਕਰਕੇ ਹੇਠਾਂ 'ਹਾਂ' ਬਟਨ ਦਬਾਓ।", d:"ਤਾਰੀਖ਼", t:"ਸਮਾਂ", loc:"ਥਾਂ", addr:"ਪਤਾ", test:"ਟੈਸਟ", speech:"pa-IN", name:"Punjabi"},
- es:{chat:"Conversación", ask:"¿Quiere que lo haga?", steps:"Pasos", idle:"Toque el botón para hablar", title:"Agente de trámites", talk:"📞 Hablar con el agente", hang:"⏹ Terminar", mic:"🎙️ Hablar", hint:"Toque el botón y hable; toque otra vez para terminar", ph:"o escriba aquí", said:"Usted dijo:", run:"Hacer esta tarea", review:"Pantalla de revisión:", yes:"Sí", no:"No", disabled:"Confirmar está desactivado en pruebas; nos detuvimos en la revisión", cancelled:"Está bien, cancelado", tapyes:"No le entendí. Por favor toque el botón 'Sí'.", d:"Fecha", t:"Hora", loc:"Lugar", addr:"Dirección", test:"Prueba", speech:"es-US", name:"Spanish"},
- en:{chat:"Conversation", ask:"Should I run this?", steps:"Steps", idle:"Tap the button to talk", title:"Errand agent", talk:"📞 Talk to agent", hang:"⏹ End call", mic:"🎙️ Talk", hint:"Tap the button and speak; tap again to stop", ph:"or type here", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", tapyes:"I didn't catch that. Please tap the Yes button.", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
+ en:{chat:"", ask:"Should I run this?", steps:"", idle:"Tap to talk", title:"", talk:"Tap to talk", hang:"⏹", mic:"🎙️", hint:"", ph:"", said:"You said:", run:"Run this task", review:"Review screen:", yes:"Yes", no:"No", disabled:"Confirm is disabled in testing; stopped at review", cancelled:"Okay, cancelled", tapyes:"I didn't catch that. Please tap the Yes button.", d:"Date", t:"Time", loc:"Location", addr:"Address", test:"Test", speech:"en-US", name:"English"}
 };
-for (const k in T) T[k].talk = "📞 Talk to agent";   // one flow, no language picker: language is auto-detected
-const YES = /^\s*(yes|yeah|yep|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ)\b/i;
-let lang = "pa", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
+for (const k in T) T[k].talk = "Tap to talk";   // one flow, no language picker: language is auto-detected
+const YES = /^\s*(yes|yeah|yep|ok|okay|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ|네|예|응|좋아요|نعم|أيوه|हाँ|हां|जी|是|好|对|可以|vâng|có|được|oo|opo|sige)(?![\p{L}])/iu;
+let lang = "en", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
 const $ = id => document.getElementById(id);
 const STUB = new URLSearchParams(location.search).get("stub") === "1";   // /test?stub=1 -> fake data, no Notte
 if (new URLSearchParams(location.search).has("debug")) $("log").classList.remove("hide");
 const log = m => $("log").textContent = m;
 window.__events = [];   // for automated tests
 
-function setLang(l){ lang = l; const t = T[l];
+const TL = () => T[lang] || T.en;   // fixed UI labels exist for a few languages; anything else falls back to English labels
+const ML = () => MILE[lang] || MILE.en;
+function langName(){ try { return new Intl.DisplayNames(["en"], {type: "language"}).of(lang) || lang; } catch(e){ return lang; } }
+const LANG_NOTE_FN = () => " (SAY THIS IN " + langName().toUpperCase() + " [" + lang + "], the language the user last spoke; if they mixed languages, mirror their mix; never switch to English unless they do. Keep dates, times, numbers, names and street addresses exactly as given.)";
+async function toLang(text){ if (!text || lang === "en") return text;   // our-side translation for backup-mode speech in any language
+  try { const r = await api("/api/translate", {text, language: lang}); return (r.body && r.body.text) || text; } catch(e){ return text; } }
+function setLang(l){ lang = l || "en"; const t = TL() || T.en;
   $("title").textContent = t.title; $("talk").textContent = rtOn ? t.hang : t.talk; $("mic").textContent = t.mic; $("micHint").textContent = t.hint; $("txt").placeholder = t.ph;
   $("youSaidL").textContent = t.said; $("runBtn").textContent = t.run; $("reviewL").textContent = t.review;
   $("chatL").textContent = t.chat; $("stepsTitle").textContent = t.steps; if (!$("liveState").textContent || $("liveState").dataset.idle) { $("liveState").textContent = t.idle; $("liveState").dataset.idle = "1"; } $("yesBtn").textContent = t.yes; $("noBtn").textContent = t.no; }
@@ -180,7 +184,7 @@ function responseEnded(){ respActive = false; if (respQueued) { const q = respQu
 
 function instructions(){
   return "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
-  "LANGUAGE: detect the language the user speaks and always reply in it (Punjabi in Gurmukhi-style speech, Spanish, or English). Users often speak broken or mixed Punjabi-English (e.g. 'mainu next week blood test karwana hai morning vich'); that is Punjabi: reply in simple Punjabi. If you are not sure what they said, ask ONE short clarifying question. " +
+  "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
   "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
   "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
   "2) Then say the 'say' text it returns, naturally, in the user's language, and nothing more: one question at a time. For small talk, answer briefly and offer help.\n" +
@@ -192,7 +196,7 @@ function instructions(){
 }
 const TOOLS = [
   {type:"function", name:"plan_errand", description:"Call after EVERY user turn. Tracks the errand across the conversation, detects language, and returns what to say next (one question at a time), or a summary when ready.",
-   parameters:{type:"object", properties:{transcript:{type:"string", description:"What the user just said, exactly"}, language:{type:"string", enum:["pa","es","en","auto"], description:"Language you heard, or auto"}}, required:["transcript"]}},
+   parameters:{type:"object", properties:{transcript:{type:"string", description:"What the user just said, exactly"}, language:{type:"string", description:"ISO 639-1 code of the language the user just spoke (e.g. ko, vi, ar, hi, zh, es, pa), or auto"}}, required:["transcript"]}},
   {type:"function", name:"run_errand", description:"Start the web errand AFTER the user said yes to 'Should I run this?'. Returns a run_id. Progress is reported later.",
    parameters:{type:"object", properties:{retry_confirmed:{type:"boolean", description:"true only when retrying after a failed run and the user gave a new clear yes"}, task:{type:"string"}, language:{type:"string"}, preferences:{type:"object", properties:{date_window:{type:["string","null"]}, time_of_day:{type:["string","null"]}}}}}},
   {type:"function", name:"confirm_errand", description:"Confirm the appointment AFTER an explicit second yes at the review read-back. The server enforces the rules.",
@@ -216,39 +220,41 @@ function renderRun(s){
 }
 function showAnswer(s){ const rd = s.review_details || {}; setPill("review");
   $("runBox").classList.remove("hide"); $("final").classList.remove("hide"); $("final").textContent = rd.answer || ""; return rd.answer || ""; }
-function showReview(s){ const rd = s.review_details || {}, t = T[lang];
+function showReview(s){ const rd = s.review_details || {}, t = TL();
   $("reviewBox").classList.remove("hide");
   $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time],["Page", rd.page_title]].filter(([k,v]) => v).map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
   if (!rtOn) gate = 2; }
 
 let lastUserText = "";
-let ps = {history: [], collected: {}, task_type: null, ready: false};   // this session's planner state (blank at start)
-function resetPlan(){ ps = {history: [], collected: {}, task_type: null, ready: false}; plan = null; }
+let ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: null};   // this session's planner state (blank at start)
+let lastUserUsed = true;
+function resetPlan(){ const keep = ps.lang; ps = {history: [], collected: {}, task_type: null, ready: false, asked: {}, required: null, lang: keep}; plan = null; }
 async function planTurn(said, langHint){
-  const hint = (langHint && langHint !== "auto") ? langHint : (ps.lang || "auto");
-  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready});
+  const hint = ps.lang || "auto";      // the session's language persists; the voice model's own guess is not trusted
+  const r = await api("/api/plan", {transcript: said, language: hint, history: ps.history, collected: ps.collected, task_type: ps.task_type, ready: ps.ready, asked: ps.asked, required: ps.required});
   const j = r.body || {};
   ps.history.push(said); ps.collected = j.collected || ps.collected; ps.task_type = j.task_type || ps.task_type; ps.ready = !!j.ready; ps.lang = j.language || ps.lang;
-  if (j.language && T[j.language]) setLang(j.language);
+  ps.asked = j.asked || ps.asked; ps.required = (j.required_fields && j.required_fields.length) ? j.required_fields : ps.required;
+  if (j.language) setLang(j.language);
   plan = j; return j; }
-async function toolPlan(a){ const said = (a.transcript && a.transcript.trim()) || lastUserText;
+async function toolPlan(a){
+  for (let i = 0; i < 15 && lastUserUsed; i++) await new Promise(r => setTimeout(r, 100));   // wait briefly for the real transcription
+  const said = (!lastUserUsed && lastUserText) ? lastUserText : ((a.transcript && a.transcript.trim()) || lastUserText);
+  lastUserUsed = true;
   const j = await planTurn(said, a.language);
   chat("sys", "plan_errand → " + (j.intent || "") + (j.next_field ? " (" + j.next_field + ")" : ""));
   const out = {intent: j.intent, language: j.language, say: j.say, ready: !!j.ready, task_type: j.task_type, missing_fields: j.missing_fields, summary: j.summary};
   if (j.intent === "confirm") out.note = "The user said yes to the summary. Call run_errand now.";
   else if (j.ready) out.note = "Read the summary and ask if you should run it. Do not run until they say yes.";
-  else out.note = "Say the 'say' text in the user's language. Do not start anything.";
+  else out.note = "Say the 'say' text exactly as given; it is already in the user's language (" + langName() + "). Do not start anything.";
+  if (j.intent === "ready" || j.ready) out.note += " The summary is already in " + langName() + ".";
   return out; }
 
 let runPhase = "idle"; // idle | running | review | failed
-const FAILMSG = {
-  en: "Sorry, that didn't work. Want me to try again?",
-  es: "Lo siento, no funcionó. ¿Quiere que lo intente otra vez?",
-  pa: "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕੀ ਮੈਂ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਾਂ?"
-};
-function showFailed(s){ const msg = FAILMSG[lang] || FAILMSG.en;
-  $("runBox").classList.remove("hide"); $("say").textContent = msg;
-  $("final").classList.remove("hide"); $("final").textContent = msg; setPill("err");
+const FAILMSG = {en: "Sorry, that didn't work. Want me to try again?"};
+function showFailed(s){ const msg = FAILMSG.en;
+  $("runBox").classList.remove("hide"); $("say").textContent = "⚠️";
+  $("final").classList.remove("hide"); $("final").textContent = "⚠️"; setPill("err");
   return msg; }
 async function toolRun(a){
   if (runPhase === "running") return {status: "running", run_id: runId, note: "A run is already in progress. Do not start another one; wait for the review read-back."};
@@ -264,13 +270,9 @@ async function toolRun(a){
   rtRunId = runId = r.body.run_id; chat("sys", "run_errand → run " + String(runId).slice(0,8));
   watchRun(runId); return {run_id: runId, status: "running", note: "Started. You will get progress updates; tell the user you are working on it."}; }
 
-const MILE = {
-  en: {started: "The run has started.", location: "Reached the location and time page.", slot: "Found a time slot."},
-  es: {started: "La búsqueda empezó.", location: "Llegué a la página de lugar y hora.", slot: "Encontré un horario."},
-  pa: {started: "ਕੰਮ ਸ਼ੁਰੂ ਹੋ ਗਿਆ ਹੈ।", location: "ਥਾਂ ਅਤੇ ਸਮੇਂ ਵਾਲਾ ਪੰਨਾ ਖੁੱਲ੍ਹ ਗਿਆ ਹੈ।", slot: "ਸਮਾਂ ਮਿਲ ਗਿਆ ਹੈ।"}
-};
+const MILE = {en: {started: "The run has started.", location: "Reached the location and time page.", slot: "Found a time slot."}};
 function watchRun(id){ const seen = {location: false, slot: false}; let announced = false, milestones = 0;
-  sayToAgent("Milestone: the run has started. Say one short line to the user in their language: \"" + MILE[lang].started + "\" Then wait quietly."); milestones++;
+  sayToAgent("Milestone: the run has started. Say one short line to the user in their language: \"" + ML().started + "\" Then wait quietly."); milestones++;
   const poll = async () => { if (id !== runId) return;
     const s = (await api("/api/run/" + id)).body; renderRun(s);
     const steps = s.steps || [];
@@ -278,10 +280,10 @@ function watchRun(id){ const seen = {location: false, slot: false}; let announce
     if (!done) {
       if (!seen.location && steps.some(x => /^date |find a location|location/i.test(x.target || "") || /find open slot/.test(x.target || ""))) {
         seen.location = true; milestones++;
-        sayToAgent("Milestone: reached the location page. Say briefly: \"" + MILE[lang].location + "\"");
+        sayToAgent("Milestone: reached the location page. Say briefly: \"" + ML().location + "\"");
       } else if (!seen.slot && steps.some(x => /^(slot |first matching slot)/.test(x.target || "") && x.ok)) {
         seen.slot = true; milestones++;
-        sayToAgent("Milestone: a time slot was found. Say briefly: \"" + MILE[lang].slot + "\"");
+        sayToAgent("Milestone: a time slot was found. Say briefly: \"" + ML().slot + "\"");
       }
     }
     if (done && !announced) { announced = true; milestones++; runPhase = s.status === "review_ready" ? "review" : (s.status === "answered" ? "idle" : "failed");
@@ -294,11 +296,11 @@ function watchRun(id){ const seen = {location: false, slot: false}; let announce
         sayToAgent("Milestone: the run FAILED (status " + s.status + "). Say briefly to the user in their language: \"" + m + "\" Do not retry unless the user gives a new clear yes; then call run_errand with retry_confirmed=true.");
         return; }
       sayToAgent("Milestone: run finished with status " + s.status + ". Review details: " + (rd.page_title ? "page " + rd.page_title + ", " + (rd.summary || "").slice(0, 300) + ". " : "") + "test " + (rd.test||"") + ", place " + (rd.location||"") + ", " + (rd.address||"") + ", date " + (rd.date||"") + ", time " + (rd.time||"") + ". " +
-        (s.status === "review_ready" ? "Read back the date, time and place to the user in their language and ask them to say yes to confirm." : "Tell the user briefly: " + (s.say || s.error || s.status)));
+        (s.status === "review_ready" ? "Read back the date, time and place to the user in their language (keep the date, time, street address and numbers exactly; you may translate month and weekday names) and ask them to say yes to confirm." : "Tell the user briefly: " + (s.say || s.error || s.status)));
       return; }
     setTimeout(poll, 1500); };
   poll(); }
-function sayToAgent(text){ if (!rtOn) return; send({type:"conversation.item.create", item:{type:"message", role:"system", content:[{type:"input_text", text}]}});
+function sayToAgent(text){ if (!rtOn) return; send({type:"conversation.item.create", item:{type:"message", role:"system", content:[{type:"input_text", text: text + LANG_NOTE_FN()}]}});
   requestResponse(); }
 
 async function toolStatus(a){ const id = a.run_id || runId; if (!id) return {error:"no run yet"};
@@ -328,9 +330,9 @@ async function onEvent(ev){
   window.__events.push({rt: ev.type});
   switch (ev.type) {
     case "session.created": case "session.updated":
-      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Greet the user warmly in one short sentence, Punjabi first then English, like 'Sat Sri Akal! Hello, how can I help you today?'. Then listen and reply in whatever language they speak. Do not mention any task yet."}}); } break;
+      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Say only a short, warm 'Hello!' and then wait for the user to speak. Do not mention any task. From then on, always reply in the language the user last spoke."}}); } break;
     case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
-      if (ev.transcript) lastUserText = ev.transcript; if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
+      if (ev.transcript) { lastUserText = ev.transcript; if (ev.type.endsWith("completed")) lastUserUsed = false; } if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
     case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
       agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], ev.item_id); break;
     case "response.output_audio_transcript.done": case "response.audio_transcript.done":
@@ -351,9 +353,9 @@ async function startCall(){
   micStream = await navigator.mediaDevices.getUserMedia({audio: true});
   micStream.getTracks().forEach(t => pc.addTrack(t, micStream));
   dc = pc.createDataChannel("oai-events");
-  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = T[lang].hang;
+  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
-      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe"}}}}}); window.__events.push({connected: true}); };
+      audio:{input:{transcription:{model:"gpt-4o-mini-transcribe", prompt:"Speech may be Punjabi, mixed Punjabi-English, or any language. Write it in the language spoken."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   const sdp = await fetch("https://api.openai.com/v1/realtime/calls", {method:"POST", body: offer.sdp, headers:{Authorization: "Bearer " + tok.body.value, "Content-Type": "application/sdp"}});
@@ -362,12 +364,12 @@ async function startCall(){
 }
 function hangup(){ rtOn = false; setPill(""); try { dc && dc.close(); } catch(e){} try { pc && pc.close(); } catch(e){}
   if (micStream) micStream.getTracks().forEach(t => t.stop()); pc = dc = micStream = null;
-  $("talk").classList.remove("on"); $("talk").textContent = T[lang].talk; if ($("liveState").textContent === "connected") $("liveState").textContent = "ended"; }
+  $("talk").classList.remove("on"); $("talk").textContent = TL().talk; if ($("liveState").textContent === "connected") $("liveState").textContent = "ended"; }
 $("talk").onclick = () => rtOn ? hangup() : startCall().catch(e => { $("liveState").textContent = "mic/connection: " + e.message; });
 
 // ================= BACKUP: push-to-talk =================
 function speak(text){ return new Promise(async res => {
-  const code = T[lang].speech, voices = speechSynthesis.getVoices();
+  const code = (T[lang] && T[lang].speech) || lang, voices = speechSynthesis.getVoices();
   const v = voices.find(v => v.lang.replace("_","-").toLowerCase().startsWith(code.slice(0,2)));
   if (v) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang;
     u.onend = res; u.onerror = () => tts(text).then(res); speechSynthesis.speak(u); log("spoke via browser voice " + v.lang); }
@@ -388,17 +390,17 @@ async function startRec(){ try {
     if (txt) handleText(txt); else log("transcribe: " + JSON.stringify(j)); };
   rec.start(); recording = true; $("mic").classList.add("rec"); $("mic").textContent = "⏹";
 } catch(e){ log("mic: " + e.message + " (needs HTTPS + mic permission; use the text box)"); } }
-function stopRec(){ if (rec && recording) { rec.stop(); recording = false; $("mic").classList.remove("rec"); $("mic").textContent = T[lang].mic; } }
+function stopRec(){ if (rec && recording) { rec.stop(); recording = false; $("mic").classList.remove("rec"); $("mic").textContent = TL().mic; } }
 $("mic").onclick = () => recording ? stopRec() : startRec();
 $("send").onclick = () => { const v = $("txt").value.trim(); if (v) handleText(v); };
 $("txt").onkeydown = e => { if (e.key === "Enter") $("send").click(); };
 
 function askTapYes(text){ $("reviewBox").classList.remove("hide"); $("tapYes").classList.remove("hide");
-  $("tapYes").textContent = T[lang].tapyes + (text ? " (" + text + ")" : ""); $("yesBtn").classList.add("pulse");
-  log("unclear yes -> tap Yes"); speak(T[lang].tapyes); }
+  $("tapYes").textContent = TL().tapyes + (text ? " (" + text + ")" : ""); $("yesBtn").classList.add("pulse");
+  log("unclear yes -> tap Yes"); speak(TL().tapyes); }
 async function handleText(text){
   if (gate === 2) { if (YES.test(text || "")) return confirmYes(); return askTapYes(text); }
-  if (gate === 3) { gate = null; $("txt").value = ""; if (YES.test((text || "").trim()) && (text || "").trim().length >= 2) return runTask(); $("final").textContent = FAILMSG[lang]; return; }
+  if (gate === 3) { gate = null; $("txt").value = ""; if (YES.test((text || "").trim()) && (text || "").trim().length >= 2) return runTask(); $("final").textContent = FAILMSG[lang] || FAILMSG.en; return; }
   if (gate === 1 && YES.test(text)) return runTask();
   $("txt").value = ""; $("final").classList.add("hide"); $("runBox").classList.add("hide"); $("reviewBox").classList.add("hide");
   await planTurn(text, "auto");
@@ -421,19 +423,19 @@ async function runTask(){
 $("runBtn").onclick = runTask;
 async function finish(s){
   $("runBtn").disabled = false;
-  if (s.status === "answered") { resetPlan(); return speak(showAnswer(s)); }
-  if (s.status !== "review_ready") { const m = showFailed(s); gate = 3; speak(m); return; }
-  showReview(s); await speak(s.say || "");
+  if (s.status === "answered") { resetPlan(); return speak(await toLang(showAnswer(s))); }
+  if (s.status !== "review_ready") { const m = showFailed(s); gate = 3; speak(await toLang(m)); return; }
+  showReview(s); await speak(await toLang(s.say || ""));
 }
 async function confirmYes(){
   gate = null; $("tapYes").classList.add("hide"); $("yesBtn").classList.remove("pulse"); const r = await fetch("/api/confirm", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({run_id: runId, yes: true})});
-  const j = await r.json(); const t = T[lang];
+  const j = await r.json(); const t = TL();
   const msg = (r.ok && j.confirmed === false && /disabled/.test(j.note || "")) ? t.disabled : (j.reason || j.note || JSON.stringify(j));
-  $("final").classList.remove("hide"); $("final").textContent = msg; speak(msg);
+  $("final").classList.remove("hide"); $("final").textContent = msg; speak(await toLang(msg));
 }
 $("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
-$("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = T[lang].cancelled; if (!rtOn) speak(T[lang].cancelled); };
-setLang("pa");
+$("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = TL().cancelled; if (!rtOn) speak(TL().cancelled); };
+setLang("en");
 </script>
 <script>
 // ===== Voice UI layer (presentation only): audio-reactive orb + bottom bar. No tool/poll/gate logic here. =====
