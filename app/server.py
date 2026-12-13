@@ -81,19 +81,11 @@ def health():
     return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY")), "tasks": sorted(ALLOWED_TASKS)}
 
 
-<<<<<<< HEAD
-# Models are env-configurable (no keys involved). Planner/reasoning default gpt-4o; the safety classifier stays on a fast model.
 PLAN_MODEL = os.getenv("ERRAND_PLANNER_MODEL") or os.getenv("PLAN_MODEL") or "gpt-4o"
 SAFETY_MODEL = os.getenv("ERRAND_SAFETY_MODEL") or "gpt-4o-mini"
 LOCATE_MODEL = os.getenv("ERRAND_LOCATE_MODEL") or PLAN_MODEL
 TRANSLATE_MODEL = os.getenv("ERRAND_TRANSLATE_MODEL") or PLAN_MODEL
 _VAL_KEYS = ["zip", "city", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
-=======
-# Models are env-configurable (no keys involved). Planner/reasoning/translate/locate default gpt-4o; the safety classifier stays on gpt-4o-mini.
-PLAN_MODEL = os.getenv("ERRAND_PLANNER_MODEL") or os.getenv("PLAN_MODEL") or "gpt-4o"
-SAFETY_MODEL = os.getenv("ERRAND_SAFETY_MODEL") or "gpt-4o-mini"
-_VAL_KEYS = ["zip", "address", "first_name", "last_name", "dob", "sex", "phone", "email", "date_window", "time_of_day",
->>>>>>> 8d60ba4
              "insurance", "service", "place", "carrier", "tracking_number"]
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
