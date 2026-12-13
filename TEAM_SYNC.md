@@ -287,3 +287,8 @@ Also changed:
 **Needs your fix (planner):** with the real model, "I need to send my rent payment on rentcafe" returns `ready=true`, task `generic`, domain `rentcafe.com`. Pay/Submit clicks and prices over $0 are still blocked, but the request is not refused.
 
 - 2026-12-13 12:55 PT (danaryoo): eval rerun on danaryoo's Mac (host, no sandbox) after the replay fix. Run 1: 3/3 verified. Run 2: 2/3; C3 hit the 240 s run timeout after date-picker clicks timed out. Averages are 107.8 s vs 108.2 s, so this set shows no speed-up (C1 run1 also took 219 s).
+
+## Harry (Kai) 2nd drop, Dec 13 ~2:00 PM PT (no changes to danaryoo's files, no _say change)
+- /api/plan: model refusal classifier (_llm_safety) runs beside the planner and backs up PAY_RE/PAY_INTL in any language; fails open to the keyword check + planner's own unsafe intent.
+- DEMO=1 pacing: quest/dmv/passport only ask location (+ date/time if unsaid) in ONE model-phrased question; city<->ZIP resolved by the model (_llm_locate); all other details are filled with fake test data at review time and the summary says so. Non-demo mode still asks the full list.
+- Quest/DMV/passport run path is unchanged: it already defaulted FAKE_PATIENT; collected now carries address "1 Test Street".
