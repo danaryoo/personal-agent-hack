@@ -1,22 +1,24 @@
-"""Real Quest Diagnostics flow via Notte (observed live 2026-12-13).
+"""Real Quest Diagnostics flow via Notte (observed live 2026-12-13). Stops at "Review and confirm"; never Confirms.
 
 Path: as-home -> Reject cookies -> Schedule appointment -> Continue as a guest -> Who's visiting form
--> All Other Tests -> location list (ZIP prefilled from address) -> pick first date with an open slot at
-the target location -> slot -> Continue -> Insurance "will bring it" -> Review details (STOP; never Confirm).
-Every Notte action emits one step record via StepLog (hooks for traceroot).
+-> All Other Tests -> location list (ZIP prefilled from address) -> earliest date/slot matching preferences at the
+target location -> Continue -> Insurance "will bring it" -> Review details -> verifier reads the page back.
+Every Notte action is checked by the Policy BEFORE it runs and logged as one step record.
 """
 from __future__ import annotations
 import json, os, time
 from datetime import date, timedelta
 
 from .engine import StepLog, date_range, TIME_OF_DAY
+from .policy import Policy, PolicyViolation, PRICE
+from .verify import verify
 
 URL = "https://appointment.questdiagnostics.com/as-home"
+RUNS_DIR = os.getenv("ERRAND_RUNS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "runs"))
 
 DEFAULT_PLAYBOOK = {
     "site": "quest",
     "location_contains": "Kerman South Madera",
-    "max_days_ahead": 10,
     "selectors": {
         "reject_cookies": 'internal:role=button[name="Reject Cookies"i]',
         "schedule": 'button[aria-label="Schedule appointment"]',
@@ -37,7 +39,7 @@ DEFAULT_PLAYBOOK = {
         "review": 'button[aria-label="Review details"]',
     },
     "pitfalls": [
-        "Slot buttons: unavailable ones are not disabled; filter aria-label ending 'not selected' (no 'unavailable') and visible.",
+        "Slot buttons: unavailable ones are not disabled; use aria-label ending 'not selected' (no 'unavailable') and visible.",
         "Same-day (today) often has no slots: iterate dates.",
         "Hidden 'Show more times' slots exist in DOM; clicking them does nothing - use visible ones.",
         "Continue on Who's-visiting stays disabled until Sex and 'Is this a mobile phone?' are chosen.",
@@ -45,7 +47,6 @@ DEFAULT_PLAYBOOK = {
     ],
 }
 
-# JS: first visible available slot inside the card for the target location -> aria-label
 _SLOT_JS = """(() => {
   const want = %s; const hmin = %d, hmax = %d;
   const btns = Array.from(document.querySelectorAll('button.ds-option'));
@@ -63,22 +64,26 @@ _SLOT_JS = """(() => {
   return '';
 })()"""
 
-_REVIEW_JS = """(() => { const h = Array.from(document.querySelectorAll('h1,h2')).map(e=>e.innerText).join('|');
-  const main = document.querySelector('main') || document.body; return JSON.stringify({h, text: main.innerText.slice(0, 2000), url: location.href}); })()"""
+_PAGE_PRICES_JS = """(() => { const t = document.body.innerText; const out = [];
+  const re = /[^\\n]{0,60}\\$\\s?\\d{1,5}(?:\\.\\d{2})?[^\\n]{0,40}/g; let m; while ((m = re.exec(t)) && out.length < 5) out.push(m[0].trim());
+  return JSON.stringify(out); })()"""
+
+_REVIEW_JS = """(() => { const main = document.querySelector('main') || document.body;
+  return JSON.stringify({text: main.innerText.slice(0, 2500), url: location.href}); })()"""
 
 
 def _parse_review(text: str, patient: dict) -> dict:
     lines = [l.strip() for l in text.splitlines() if l.strip()]
+
     def after(label, n=1):
         for i, l in enumerate(lines):
             if l.lower().startswith(label.lower()):
-                return lines[i + 1:i + 1 + n]
+                return [x for x in lines[i + 1:i + 1 + n] if x != "Edit"]
         return []
-    loc = after("Location, date, and time", 6)
-    loc = [l for l in loc if l != "Edit"]
-    ins = [l for l in after("Insurance information", 3) if l != "Edit"]
-    rsn = [l for l in after("Reason for visiting", 2) if l != "Edit"]
-    who = [l for l in after("Who\u2019s visiting", 3) if l != "Edit"]
+    loc = after("Location, date, and time", 7)
+    ins = after("Insurance information", 3)
+    rsn = after("Reason for visiting", 2)
+    who = after("Who\u2019s visiting", 3)
     return {
         "test": rsn[0] if rsn else "",
         "location": loc[0] if loc else "",
@@ -91,17 +96,23 @@ def _parse_review(text: str, patient: dict) -> dict:
     }
 
 
-def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = False):
+def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None = None, log: StepLog | None = None,
+              keep_open: bool = False):
     from notte_sdk import NotteClient
+    log = log or StepLog()
+    pol = pol or Policy("quest", log.run_id)
     pb = {**DEFAULT_PLAYBOOK, **(playbook or {})}
     S = {**DEFAULT_PLAYBOOK["selectors"], **pb.get("selectors", {})}
-    log = StepLog()
-    t0 = time.time()
-    out = {"status": "failed", "review_details": {}, "steps": log.steps,
-           "metrics": {"total_ms": 0, "step_count": 0, "retries": 0, "notte_session_id": None}}
+    prefs = prefs or {}
+    out = {"status": "failed", "flow": "scripted", "review_details": {}, "chosen_slot": None, "verification": None,
+           "metrics": {"notte_session_id": None, "notte_viewer_url": None, "notte_replay_url": None}}
 
-    def act(action, target, note="", retries=1, before_retry=None, **kw):
+    def act(action, target, note="", retries=1, before_retry=None, element_text="", **kw):
         for attempt in range(retries + 1):
+            d = pol.check(action, target, url=kw.get("url"), element_text=element_text)
+            if d["policy_decision"] == "blocked":
+                log.add(action, target, False, 0, "BLOCKED by policy: " + d["rule"], d)
+                return False
             t = time.time()
             ok, err = True, ""
             try:
@@ -110,7 +121,8 @@ def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = F
                 err = "" if ok else str(getattr(r, "message", ""))[:200]
             except Exception as e:  # noqa: BLE001
                 ok, err = False, str(e)[:200]
-            log.add(action, target, ok, int((time.time() - t) * 1000), (err or note) + (f" (retry {attempt})" if attempt else ""))
+            log.add(action, target, ok, int((time.time() - t) * 1000),
+                    (err or note) + (f" (retry {attempt})" if attempt else ""), d)
             if ok:
                 return True
             if attempt < retries:
@@ -121,38 +133,53 @@ def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = F
         return False
 
     def js(target, code):
+        d = pol.check("evaluate_js", target)
         t = time.time()
         try:
             v = session.evaluate_js(code=code, raise_on_failure=False)
             if not isinstance(v, str):
-                d = getattr(v, "data", None)
-                v = (getattr(d, "markdown", None) if d is not None else None) or getattr(v, "message", "") or ""
+                dd = getattr(v, "data", None)
+                v = (getattr(dd, "markdown", None) if dd is not None else None) or getattr(v, "message", "") or ""
             v = v.split("Evaluated JavaScript code:")[0].strip()
             ok = True
         except Exception as e:  # noqa: BLE001
             v, ok = str(e), False
-        log.add("evaluate_js", target, ok, int((time.time() - t) * 1000), (v or "")[:120])
+        log.add("evaluate_js", target, ok, int((time.time() - t) * 1000), (v or "")[:120], d)
         return v or ""
+
+    def page_price_scan(where):
+        raw = js(f"policy price scan ({where})", _PAGE_PRICES_JS)
+        try:
+            hits = json.loads(raw) if raw else []
+        except Exception:  # noqa: BLE001
+            hits = []
+        priced = [h for h in hits if any(float(p) > pol.spend_cap for p in PRICE.findall(h))]
+        d = pol.decide("spend_cap_scan", True, ("priced items on page (will not click): " + " | ".join(priced))
+                       if priced else "no priced items on page", where=where)
+        log.add("policy_scan", where, True, 0, "POLICY CHECK: page price scan", d)
 
     client = NotteClient()
     session = client.Session(proxies=True, solve_captchas=True, idle_timeout_minutes=3, max_duration_minutes=10)
     session.start()
-    out["metrics"]["notte_session_id"] = session.session_id
+    sid = session.session_id
+    out["metrics"]["notte_session_id"] = sid
+    try:
+        out["metrics"]["notte_viewer_url"] = session.debug_info().debug_url
+    except Exception:  # noqa: BLE001
+        pass
     try:
         act("goto", URL, url=URL)
         time.sleep(2)
-        act("click", "Reject cookies", selector=S["reject_cookies"], retries=0)  # ok=False is fine if banner absent
+        act("click", "Reject cookies", selector=S["reject_cookies"], retries=0)
         if not act("click", "Schedule appointment", selector=S["schedule"], retries=2,
                    before_retry=lambda: act("click", "Reject cookies", selector=S["reject_cookies"], retries=0)):
             raise RuntimeError("schedule button")
         act("click", "Continue as a guest", selector=S["guest"])
-        for key, val in [("first_name", patient["first_name"]), ("last_name", patient["last_name"]),
-                         ("dob", patient["dob"])]:
-            act("fill", key, selector=S[key], value=val, clear_before_fill=True)
+        for key in ("first_name", "last_name", "dob"):
+            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
         act("click", "sex", selector=S["sex"].format(sex=patient.get("sex", "male").lower()))
-        for key, val in [("address", patient.get("address", "123 Test St")), ("city", patient.get("city", "Kerman")),
-                         ("zip", patient["zip"]), ("email", patient["email"]), ("phone", patient["phone"])]:
-            act("fill", key, selector=S[key], value=val, clear_before_fill=True)
+        for key in ("address", "city", "zip", "email", "phone"):
+            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
         act("click", "mobile? no", selector=S["mobile_no"])
         act("click", "Continue (who's visiting)", selector=S["continue"])
         time.sleep(1.5)
@@ -161,18 +188,16 @@ def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = F
         if "find a location" not in js("page check", "document.body.innerText.slice(0,3000)"):
             act("click", "Continue (reason)", selector=S["continue"])
             time.sleep(2)
-        # dates: iterate from today until the target location has a visible open slot
-        slot = ""
-        prefs = prefs or {}
+        page_price_scan("location & time")
         hmin, hmax = TIME_OF_DAY.get(prefs.get("time_of_day") or "", (0, 24))
         start, end = date_range(prefs.get("date_window"))
         today = date.today()
-        chosen_day = None
-        for d in range((end - today).days + 1):
-            day = today + timedelta(days=d)
-            lab = f"{day.strftime('%A')} {day.day} {day.strftime('%B')} {day.year}"
+        slot, chosen_day = "", None
+        for dd in range((end - today).days + 1):
+            day = today + timedelta(days=dd)
             if day < start:
                 continue
+            lab = f"{day.strftime('%A')} {day.day} {day.strftime('%B')} {day.year}"
             if day != today:
                 if not act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]', retries=0):
                     act("click", "next set of dates", selector='button[aria-label="choose next set of dates"]', retries=0)
@@ -185,28 +210,44 @@ def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = F
                 break
             slot = ""
         if not slot:
-            raise RuntimeError("no open slot at target location")
-        act("click", f"slot {slot}", selector=f'button[aria-label="{slot}"] >> nth=0')
+            raise RuntimeError("no open slot matching preferences at target location")
+        act("click", f"slot {slot}", selector=f'button[aria-label="{slot}"] >> nth=0', element_text=slot)
         time.sleep(1.5)
         act("click", "Continue (location)", selector=S["continue"])
         time.sleep(2.5)
+        page_price_scan("insurance")
         act("click", "Insurance: bring to appointment", selector=S["insurance_bring"])
         time.sleep(1)
         act("click", "Review details", selector=S["review"])
         time.sleep(3)
         raw = js("read review screen", _REVIEW_JS)
         try:
-            rv = json.loads(raw)
+            text = json.loads(raw)["text"]
         except Exception:  # noqa: BLE001
-            rv = {"h": "", "text": raw}
-        if "Review and confirm" in rv.get("text", "") or "Review and confirm" in rv.get("h", ""):
-            out["status"] = "review_ready"
-            out["review_details"] = _parse_review(rv["text"], patient)
-            out["chosen_slot"] = {"date": chosen_day.isoformat(), "time": slot.split(" not selected")[0],
-                                  "location": out["review_details"].get("location", "") + ", " + out["review_details"].get("address", "")}
-            out["preferences"] = prefs
-        else:
-            out["error"] = "did not reach review screen"
+            text = raw
+        rd = _parse_review(text, patient)
+        out["review_details"] = rd
+        out["chosen_slot"] = {"date": chosen_day.isoformat(), "time": slot.split(" not selected")[0],
+                              "location": rd.get("location", "") + ", " + rd.get("address", "")}
+        v = verify(text, out["chosen_slot"], rd)
+        out["verification"] = v
+        log.add("verify", "review screen read-back", v["verified"], 0,
+                "verified" if v["verified"] else "MISMATCH: " + json.dumps(v["mismatches"])[:150])
+        out["status"] = "review_ready" if v["verified"] else "failed"
+        if not v["verified"]:
+            out["error"] = "verifier mismatch"
+        try:
+            os.makedirs(RUNS_DIR, exist_ok=True)
+            obs = session.observe()
+            path = os.path.join(RUNS_DIR, f"{log.run_id}_review.png")
+            with open(path, "wb") as f:
+                f.write(obs.screenshot.bytes())
+            out["metrics"]["review_screenshot"] = path
+        except Exception as e:  # noqa: BLE001
+            out["metrics"]["review_screenshot_error"] = str(e)[:120]
+    except PolicyViolation as e:
+        out["status"] = "blocked"
+        out["error"] = str(e)
     except Exception as e:  # noqa: BLE001
         out["error"] = str(e)[:300]
     finally:
@@ -215,9 +256,8 @@ def run_quest(task, patient, language, playbook, prefs=None, keep_open: bool = F
                 session.stop()
             except Exception:  # noqa: BLE001
                 pass
-    m = out["metrics"]
-    m["total_ms"] = int((time.time() - t0) * 1000)
-    m["step_count"] = len(log.steps)
-    m["retries"] = log.retries
-    m["failed_steps"] = sum(1 for s in log.steps if not s["ok"])
+            try:
+                out["metrics"]["notte_replay_url"] = session.replay(wait=True, timeout=45).mp4_url
+            except Exception as e:  # noqa: BLE001
+                out["metrics"]["notte_replay_error"] = str(e)[:120]
     return out

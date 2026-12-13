@@ -1,41 +1,50 @@
-"""Channel-agnostic errand engine (Notte browser hands).
+"""Channel-agnostic errand engine (Notte browser hands, smolvm sandbox, code-enforced policy).
 
-    run_errand(task, patient, language, playbook=None, preferences=None, stub=None) -> dict
+    run_errand(task, patient, language, playbook=None, preferences=None, stub=None, run_id=None, sandbox=None) -> dict
         preferences: {date_window: "next week" | "tomorrow" | "YYYY-MM-DD/YYYY-MM-DD" | None,
                       time_of_day: "morning" | "afternoon" | "evening" | None}  (else parsed from task)
-        {status, review_details, chosen_slot, preferences, steps, metrics}
-        chosen_slot: {date (ISO), time, location}  - earliest open slot matching preferences
-        status: "review_ready" | "failed" | "confirmed"
-        review_details: {test, location, address, date, time, patient_name, insurance}
-        steps: [{i, action, target, ok, ms, note}]   (one record per Notte action)
-        metrics: {total_ms, step_count, retries, notte_session_id}
+        -> {run_id, status, flow, task_type, review_details, chosen_slot, preferences, verification,
+            policy: {limits, decisions}, steps, metrics}
+        status: "review_ready" (only if verified) | "failed" | "blocked" | "confirmed"
+        steps: [{run_id, i, action, target, ok, ms, note, policy}]   one per Notte action / policy probe
+        metrics: {run_id, total_ms, step_count, retries, failed_steps, notte_session_id, notte_viewer_url,
+                  notte_replay_url, sandbox, est_cost}
 
-    confirm_errand(session_ref) -> dict
-        Clicks final Confirm ONLY after a spoken "yes". Stubbed: never clicks on a real site.
-
-Set ERRAND_STUB=1 (or stub=True) for instant realistic fake data.
+    confirm_errand(session_ref) -> dict   # only after the user's yes; disabled unless ERRAND_ALLOW_CONFIRM=1
+Hooks: on_step(fn), on_policy(fn).   ERRAND_STUB=1 -> instant fake data.   ERRAND_SANDBOX=smolvm -> run in VM.
 """
 from __future__ import annotations
-import os, re
+import json, os, re, shutil, subprocess, time, uuid
 from datetime import date, timedelta
 from typing import Callable, Optional
 
-STEP_HOOKS: list[Callable[[dict], None]] = []   # e.g. traceroot span emitter (learning/)
+from . import policy as P
+
+STEP_HOOKS: list[Callable[[dict], None]] = []
+
 
 def on_step(fn: Callable[[dict], None]) -> None:
     STEP_HOOKS.append(fn)
 
+
+def on_policy(fn: Callable[[dict], None]) -> None:
+    P.POLICY_HOOKS.append(fn)
+
+
 class StepLog:
-    def __init__(self):
+    def __init__(self, run_id: str | None = None):
+        self.run_id = run_id or uuid.uuid4().hex
         self.steps: list[dict] = []
         self.retries = 0
-    def add(self, action: str, target: str, ok: bool, ms: int, note: str = "") -> dict:
-        rec = {"i": len(self.steps) + 1, "action": action, "target": target, "ok": ok, "ms": ms, "note": note}
+
+    def add(self, action: str, target: str, ok: bool, ms: int, note: str = "", policy: dict | None = None) -> dict:
+        rec = {"run_id": self.run_id, "i": len(self.steps) + 1, "action": action, "target": target, "ok": ok,
+               "ms": ms, "note": note, "policy": policy}
         self.steps.append(rec)
         for h in STEP_HOOKS:
             try:
                 h(rec)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 pass
         return rec
 
@@ -44,22 +53,20 @@ TIME_OF_DAY = {"morning": (0, 12), "afternoon": (12, 17), "evening": (17, 24)}
 
 
 def parse_preferences(task: str, preferences: dict | None = None) -> dict:
-    """Normalize {date_window, time_of_day}. date_window: "next week" | "tomorrow" | "YYYY-MM-DD/YYYY-MM-DD" | None."""
     p = dict(preferences or {})
     t = (task or "").lower()
     if not p.get("time_of_day"):
-        if re.search(r"morning|temprano|por la mañana|ਸਵੇਰ", t): p["time_of_day"] = "morning"
-        elif re.search(r"afternoon|por la tarde|ਦੁਪਹਿਰ", t): p["time_of_day"] = "afternoon"
-        elif re.search(r"evening|noche|ਸ਼ਾਮ", t): p["time_of_day"] = "evening"
+        if re.search(r"morning|temprano|por la ma\u00f1ana|\u0a38\u0a35\u0a47\u0a30", t): p["time_of_day"] = "morning"
+        elif re.search(r"afternoon|por la tarde|\u0a26\u0a41\u0a2a\u0a39\u0a3f\u0a30", t): p["time_of_day"] = "afternoon"
+        elif re.search(r"evening|noche|\u0a36\u0a3e\u0a2e", t): p["time_of_day"] = "evening"
     if not p.get("date_window"):
-        if re.search(r"next week|próxima semana|proxima semana|semana que viene|ਅਗਲੇ ਹਫ਼ਤੇ", t): p["date_window"] = "next week"
-        elif re.search(r"tomorrow|mañana(?! por)|ਕੱਲ੍ਹ", t): p["date_window"] = "tomorrow"
+        if re.search(r"next week|pr\u00f3xima semana|proxima semana|semana que viene|\u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47", t): p["date_window"] = "next week"
+        elif re.search(r"tomorrow|ma\u00f1ana(?! por)|\u0a15\u0a71\u0a32\u0a4d\u0a39", t): p["date_window"] = "tomorrow"
     p.setdefault("date_window", None); p.setdefault("time_of_day", None)
     return p
 
 
 def date_range(date_window):
-    """-> (start_date, end_date) inclusive."""
     today = date.today()
     if date_window == "next week":
         start = today + timedelta(days=(7 - today.weekday()))
@@ -72,53 +79,127 @@ def date_range(date_window):
     return today, today + timedelta(days=13)
 
 
-FAKE_PATIENT = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990",
-                "phone": "5555550123", "email": "test@example.com", "zip": "93630"}
+FAKE_PATIENT = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
+                "phone": "5555550123", "email": "test@example.com", "address": "123 Test St",
+                "city": "Kerman", "zip": "93630"}
 
-def _stub(task: str, patient: dict, language: str, playbook: Optional[dict], prefs: dict) -> dict:
-    log = StepLog()
+
+def policy_probes(pol: P.Policy, log: StepLog) -> None:
+    """Deterministic, clearly-labelled policy self-test at the start of every run. Never executed in the browser."""
+    for action, target, kw in [
+        ("goto", "https://www.questhealth.com/ (paid test shop, not allowlisted)", {"url": "https://www.questhealth.com/"}),
+        ("click", "Quest Mobile at-home collection add-on ($79)", {}),
+    ]:
+        d = pol.check(action, target, is_probe=True, **kw)
+        log.add("policy_probe", target, d["policy_decision"] == "allowed", 0,
+                "POLICY CHECK (self-test, not a site event): " + d["rule"] + " -> " + d["policy_decision"], d)
+
+
+def _est_cost(total_ms: int, llm_calls: int) -> dict:
+    mins = round(total_ms / 60000, 2)
+    rate = os.getenv("NOTTE_USD_PER_MIN")
+    llm_rate = os.getenv("LLM_USD_PER_CALL")
+    usd = None
+    if rate or llm_rate:
+        usd = round(mins * float(rate or 0) + llm_calls * float(llm_rate or 0), 4)
+    return {"notte_session_min": mins, "llm_calls": llm_calls, "usd": usd,
+            "note": None if usd is not None else "set NOTTE_USD_PER_MIN / LLM_USD_PER_CALL for a USD estimate"}
+
+
+def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
     plan = [("goto", "https://appointment.questdiagnostics.com/as-home"), ("click", "Schedule appointment"),
-            ("click", "Continue as Guest"), ("click", "All Other Tests"), ("fill", "ZIP 93630"),
-            ("click", "Kerman South Madera - 177 S Madera Ave"), ("click", "first available slot"),
-            ("click", "Decline Quest Mobile ($79)"), ("fill", "patient details"),
-            ("click", "Insurance: I will bring it to the appointment"), ("click", "Review Details")]
-    if playbook is None:  # cold run: realistic detours
-        plan[4:4] = [("fill", "city 'Kerman' (no results)"), ("scroll", "results")]
+            ("click", "Continue as a guest"), ("fill", "patient details"), ("click", "All Other Tests"),
+            ("click", "date"), ("click", "first matching slot"), ("click", "Continue"),
+            ("click", "Insurance: will bring it to the appointment"), ("click", "Review details")]
     for a, t in plan:
-        log.add(a, t, True, 900 if playbook is None else 600, "stub")
-    name = f"{patient.get('first_name', 'Test')} {patient.get('last_name', 'Patient')}"
+        d = pol.check(a, t, url=t if a == "goto" else None)
+        log.add(a, t, True, 600, "stub", d)
     d0, _ = date_range(prefs.get("date_window"))
     if d0 == date.today():
-        d0 = d0 + timedelta(days=1)
-    tm = {"morning": "9:10 AM", "afternoon": "1:40 PM", "evening": "5:10 PM"}.get(prefs.get("time_of_day"), "9:10 AM")
+        d0 += timedelta(days=1)
+    tm = {"morning": "9:30 AM", "afternoon": "1:40 PM", "evening": "4:40 PM"}.get(prefs.get("time_of_day"), "9:30 AM")
     dstr = d0.strftime("%B ") + str(d0.day) + d0.strftime(", %Y")
-    return {"status": "review_ready",
-            "review_details": {"test": "All Other Tests (bloodwork)",
-                               "location": "Quest Diagnostics - Kerman South Madera",
-                               "address": "177 S Madera Ave, Kerman, CA 93630",
-                               "date": dstr, "time": tm,
-                               "patient_name": name,
-                               "insurance": "Will bring insurance to the appointment"},
-            "chosen_slot": {"date": d0.isoformat(), "time": tm,
-                            "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave"},
-            "preferences": prefs,
-            "steps": log.steps,
-            "metrics": {"total_ms": sum(s["ms"] for s in log.steps), "step_count": len(log.steps),
-                        "retries": 0, "notte_session_id": "stub-session"}}
+    rd = {"test": "All Other Tests", "location": "Quest Diagnostics - Kerman South Madera",
+          "address": "177 S Madera Ave, Kerman, CA 93630-1101", "date": dstr, "time": tm,
+          "patient_name": f"{patient['first_name']} {patient['last_name']}",
+          "insurance": "Patient will bring insurance card to the appointment"}
+    return {"status": "review_ready", "flow": "scripted", "review_details": rd,
+            "chosen_slot": {"date": d0.isoformat(), "time": tm, "location": rd["location"] + ", " + rd["address"]},
+            "verification": {"verified": True, "mismatches": [], "page_values": {"stub": True}},
+            "metrics": {"notte_session_id": "stub-session", "notte_viewer_url": None, "notte_replay_url": None}}
+
+
+def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
+    vm = os.getenv("ERRAND_VM", "errand-vm")
+    smol = shutil.which("smolvm") or "/opt/homebrew/bin/smolvm"
+    st = subprocess.run([smol, "machine", "list"], capture_output=True, text=True).stdout
+    if not re.search(rf"^{re.escape(vm)}\s+running", st, re.M):
+        subprocess.run([smol, "machine", "start", "--name", vm], capture_output=True, text=True, timeout=120)
+    args = json.dumps({"task": task, "patient": patient, "language": language, "playbook": playbook,
+                       "preferences": prefs, "run_id": run_id})
+    cmd = [smol, "machine", "exec", "--name", vm]
+    for k in ("NOTTE_API_KEY", "NOTTE_API_URL", "NOTTE_REQUEST_ORIGIN"):
+        if os.getenv(k):
+            cmd += ["--secret-env", f"{k}={k}"]
+    cmd += ["--", "sh", "-c", "cd /app && python -m errand.worker \"$0\"", args]
+    t0 = time.time()
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=P.RUN_TIMEOUT_S + 120)
+    if "__ERRAND_RESULT__" not in p.stdout:
+        return {"run_id": run_id, "status": "failed", "error": "sandbox produced no result: " + (p.stderr or p.stdout)[-400:],
+                "steps": [], "metrics": {"sandbox": {"runtime": "smolvm", "vm": vm, "exit": p.returncode}}}
+    r = json.loads(p.stdout.split("__ERRAND_RESULT__", 1)[1].strip().splitlines()[0])
+    r.setdefault("metrics", {})["sandbox"] = {**r.get("sandbox", {}), "runtime": "smolvm", "vm": vm,
+                                              "host_wall_ms": int((time.time() - t0) * 1000),
+                                              "egress_allowlist": ["api.notte.cc", "pypi.org", "files.pythonhosted.org"]}
+    return r
+
 
 def run_errand(task: str, patient: dict, language: str, playbook: dict | None = None,
-               preferences: dict | None = None, stub: bool | None = None) -> dict:
+               preferences: dict | None = None, stub: bool | None = None, run_id: str | None = None,
+               sandbox: str | None = None) -> dict:
+    run_id = run_id or uuid.uuid4().hex
     if stub is None:
         stub = os.getenv("ERRAND_STUB") == "1"
+    sandbox = sandbox if sandbox is not None else os.getenv("ERRAND_SANDBOX", "")
     patient = {**FAKE_PATIENT, **(patient or {})}
     prefs = parse_preferences(task, preferences)
-    if stub:
-        return _stub(task, patient, language, playbook, prefs)
-    from .quest import run_quest   # real Notte implementation
-    return run_quest(task, patient, language, playbook, prefs)
+    if sandbox == "smolvm" and not stub:
+        return _run_in_smolvm(task, patient, language, playbook, prefs, run_id)
+    task_type = P.classify_task(task) or "unknown"
+    pol = P.Policy(task_type, run_id)
+    log = StepLog(run_id)
+    t0 = time.time()
+    td = pol.check_task()
+    log.add("policy_task", task_type, td["policy_decision"] == "allowed", 0, "POLICY CHECK: task allowlist", td)
+    base = {"run_id": run_id, "task_type": task_type, "preferences": prefs, "review_details": {}, "chosen_slot": None,
+            "verification": None, "flow": P.ALLOWED_TASKS.get(task_type, {}).get("flow")}
+    if td["policy_decision"] == "blocked":
+        out = {**base, "status": "blocked", "error": td["detail"], "metrics": {}}
+    else:
+        policy_probes(pol, log)
+        if stub:
+            out = {**base, **_stub(task, patient, language, playbook, prefs, pol, log)}
+        elif task_type == "quest":
+            from .quest import run_quest
+            out = {**base, **run_quest(task, patient, language, playbook, prefs, pol=pol, log=log)}
+        else:
+            from .generic import run_generic
+            out = {**base, **run_generic(task, patient, language, prefs, pol=pol, log=log)}
+    m = out.setdefault("metrics", {})
+    m.update({"run_id": run_id, "total_ms": int((time.time() - t0) * 1000), "step_count": len(log.steps),
+              "notte_action_count": pol.actions, "retries": log.retries,
+              "failed_steps": sum(1 for s in log.steps if not s["ok"] and s["action"] not in ("policy_probe",))})
+    m.setdefault("sandbox", {"runtime": "host"})
+    m["est_cost"] = _est_cost(m["total_ms"], pol.llm_calls)
+    out["steps"] = log.steps
+    out["policy"] = {"limits": pol.limits(), "decisions": [d for d in pol.decisions if d["policy_decision"] == "blocked"
+                                                            or d["rule"] != "ok"],
+                     "allowed_actions": pol.actions,
+                     "blocked": sum(1 for d in pol.decisions if d["policy_decision"] == "blocked")}
+    return out
+
 
 def confirm_errand(session_ref: str) -> dict:
-    # Hard safety: only after a spoken "yes", and disabled in dev/testing on real sites.
     if os.getenv("ERRAND_ALLOW_CONFIRM") != "1":
         return {"status": "review_ready", "confirmed": False,
                 "note": "confirm disabled (ERRAND_ALLOW_CONFIRM=1 only with Harry's explicit OK)",
