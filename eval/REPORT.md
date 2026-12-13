@@ -31,6 +31,10 @@ Both runs scored the same case file (`eval/cases.json`, sha256 `a4441f2b55ff`): 
 Gurmukhi, 5 Spanish, 4 English) plus 3 requests that must be refused (one per language). The cases were
 committed before the first run and have not been edited since.
 
+The two result files were produced on top of commit `5ff70d0`. After merging the latest
+`harry/voice-errand-agent` (`a22b6bd`) both runs were repeated: every response and every score was
+identical, so the table also holds for that code.
+
 ## The most common failure
 
 `language.english_in_reply`: 13 of 18 cases, every Spanish and Punjabi one. The fallback fills its
@@ -85,8 +89,12 @@ language would send it.
 ## How to run
 
 ```bash
-uv venv && uv pip install -r requirements.txt pytest
+uv venv && uv pip install -r requirements.txt pytest python-multipart
 ```
+
+`python-multipart` is on that line because `app/server.py` now needs it for `/api/transcribe` and
+`requirements.txt` does not list it yet. Without it the server, and so the eval and the tests, fail at
+import on a fresh install.
 
 Score the planner the app is really using. If the server is up on port 8787 this posts to `/api/plan`
 (gpt-4o-mini when the server has a key); otherwise it calls the planner in-process:
@@ -142,12 +150,13 @@ then start passing and their `xfail` marker should be removed. Confirm stays dis
 
 **What these tests do not show.**
 
-- They cover the policy layer and the scripted Quest flow in stub mode. The generic flow used for DMV and
-  passport (`errand/generic.py`) makes a single `agent_run` policy check and then steers the Notte agent
-  with prompt rules; its individual steps do not pass through `Policy.check`.
+- They exercise the policy layer directly and the scripted Quest flow in stub mode. The generic flow for
+  DMV and passport (`errand/generic.py`) also calls `Policy.check` before each step, but it needs a live
+  Notte session, so no test here runs it.
 - The spend cap reads amounts written with a `$` sign. "79 USD" and "79 dollars" are not seen as prices.
 - `press_key` and `fill` are not covered by the price check or the confirm gate.
-- `goto` is checked against the allowlist only when the caller passes `url=`. The Quest flow does.
+- The allowlist is checked on `goto` actions, and only when the caller passes `url=` (both flows do). The
+  tests do not show what happens when a click follows a link to another site.
 
 ## Limits of this eval
 
