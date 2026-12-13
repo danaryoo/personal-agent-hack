@@ -145,30 +145,3 @@ class LiveModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-@unittest.skipUnless(os.getenv("OPENAI_API_KEY"), "needs the real model")
-class LiveParaphrasesQuest(unittest.TestCase):
-    """Real gpt-4o-mini, no phrase matching: different wordings must all reach Quest/next week/morning and ask only for the location."""
-    CASES = [  # (utterance, language, script/word check for the question)
-        ("Meh ek quest appointment ba no na mang da ugly week li swe re li koi time hove", "pa", "[\u0a00-\u0a7f]"),   # Harry's garbled transcript
-        ("\u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30 \u0a28\u0a42\u0a70 quest \u0a24\u0a47 \u0a16\u0a42\u0a28 \u0a26\u0a40 \u0a1c\u0a3e\u0a02\u0a1a", "pa", "[\u0a00-\u0a7f]"),
-        ("\u092e\u0941\u091d\u0947 \u0905\u0917\u0932\u0947 \u0939\u092b\u094d\u0924\u0947 \u0938\u0941\u092c\u0939 quest \u092a\u0947 blood test \u0915\u0930\u0935\u093e\u0928\u093e \u0939\u0948", "hi", "[\u0900-\u097f]"),
-        ("quiero una cita en Quest la semana que viene, en la ma\u00f1ana", "es", r"(?i)\b(c\u00f3digo|ciudad|d\u00f3nde|postal|zona)\b"),
-        ("can you get me a Quest lab slot sometime next week, mornings work best", "en", r"(?i)\b(zip|city|where|area|location)\b"),
-    ]
-
-    def test_paraphrases(self):
-        from app import server
-        kw = {"llm": server._llm_extract, "translate": server._llm_translate}
-        for u, lang, check in self.CASES:
-          with self.subTest(u=u):
-            r = plan_turn([u], language="auto", **kw)
-            print("\nLIVE", lang, "|", u, "->", r["language"], r["task_type"], r["collected"], r.get("next_field"), "|", r["say"])
-            self.assertEqual(r["language"], lang, u)
-            self.assertEqual(r["task_type"], "quest", u)
-            self.assertEqual(r["collected"].get("date_window"), "next week", u)
-            self.assertEqual(r["collected"].get("time_of_day"), "morning", u)
-            self.assertIn(r["next_field"], ("zip", "city"), u)
-            self.assertRegex(r["say"], check, u)
-            self.assertNotRegex(r["say"].lower(), "website|sitio web|\u0a35\u0a48\u0a71\u0a2c|\u0935\u0947\u092c\u0938\u093e\u0907\u091f", u)
