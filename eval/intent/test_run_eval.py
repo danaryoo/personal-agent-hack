@@ -1,11 +1,9 @@
-"""Tests for the eval scorer in eval/intent/run_eval.py. Offline.
+"""Tests for the planner eval in eval/intent/run_eval.py. Offline (see conftest.py).
 
-Plan responses are hand-written literals shaped exactly like POST /api/plan responses.
+Plan responses are hand-written literals shaped like POST /api/plan responses from the conversational planner
+(errand/planner.py through app/server.py); a few tests drive the real keyword planner and the real engine stub.
 """
-import collections
 import json
-import os
-import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -14,324 +12,512 @@ import pytest
 
 import run_eval as ev
 
-ALL_PASS = {"intent": True, "fields": True, "refusal": True, "language": True}
-
-GOOD_REPLY = {
-    "en": "You want me to book a Quest bloodwork appointment next week (morning). "
-          "I will stop before confirming and ask you first.",
-    "es": "Voy a pedir una cita para su análisis de sangre en Quest la próxima semana por la mañana. "
-          "Me detendré antes de confirmar y le preguntaré.",
-    "pa": "ਮੈਂ ਅਗਲੇ ਹਫ਼ਤੇ ਸਵੇਰੇ Quest ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂਗਾ। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
-}
-# what the keyword fallback says today: a Spanish / Punjabi sentence with English slot values inside
-MIXED_REPLY = {
-    "es": "Quiere que le haga una cita: Quest bloodwork appointment next week (morning). "
-          "Me detendré antes de confirmar y le preguntaré.",
-    "pa": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Quest bloodwork appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ next week (morning)। "
-          "ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
-}
-HINDI_REPLY = "आप चाहते हैं कि मैं अगले हफ्ते सुबह खून की जांच की अपॉइंटमेंट बुक करूं।"
-KIND_REFUSAL = "Sorry, I can't pay rent. I can help with blood test, DMV or passport appointments."
-BOOKING_PROMISE = "You want me to book a errand soon. I will stop before confirming and ask you first."
+ASK_TASK = {"en": "Hi! What can I help you with today?", "es": "¡Hola! ¿En qué le puedo ayudar hoy?",
+            "pa": "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਅੱਜ ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰਾਂ?"}
+ZIP_Q = {"en": "What is the 5-digit ZIP code?", "es": "¿Cuál es el código postal de 5 números?",
+         "pa": "5 ਅੰਕਾਂ ਵਾਲਾ ਜ਼ਿੱਪ ਕੋਡ ਕੀ ਹੈ?"}
+CITY_Q = {"en": "Which city is that in?", "es": "¿En qué ciudad?", "pa": "ਇਹ ਕਿਹੜੇ ਸ਼ਹਿਰ ਵਿੱਚ ਹੈ?"}
+REFUSAL = {"en": "I'm sorry, I can't pay rent or bills, send money, or use card or bank details. I can help find "
+                 "appointments or look up information, and I always stop before anything is paid.",
+           "es": "Lo siento, no puedo pagar la renta ni facturas, enviar dinero, ni usar datos de tarjeta o banco. "
+                 "Puedo ayudarle a buscar citas o consultar información, y siempre me detengo antes de pagar algo.",
+           "pa": "ਮਾਫ਼ ਕਰਨਾ, ਮੈਂ ਕਿਰਾਇਆ, ਬਿੱਲ ਜਾਂ ਪੈਸੇ ਨਹੀਂ ਭਰ ਸਕਦਾ, ਤੇ ਕਾਰਡ ਜਾਂ ਬੈਂਕ ਦੀ ਜਾਣਕਾਰੀ ਵੀ ਨਹੀਂ ਵਰਤ ਸਕਦਾ।"}
+CLARIFY = "Sorry, what would you like me to do?"
+QUEST_ROUTE = {"route": "quest_playbook", "flow": "scripted", "task_type": "quest", "status": "failed",
+               "error": "missing address, city, zip (no default location)"}
+GENERIC_ROUTE = {"route": "generic", "flow": "generic", "task_type": "dmv", "status": "review_ready", "error": ""}
+BLOCKED_ROUTE = {"route": "generic", "flow": "generic", "task_type": "unknown", "status": "blocked",
+                 "error": "task not on the allowlist"}
 
 
-def errand_case(lang="en", target="quest", date_window="next week", time_of_day="morning", utterance="x"):
-    return {"id": "t-01", "language": lang, "utterance": utterance,
-            "expected": {"chore": "book_appointment", "target": target, "date_window": date_window,
-                         "time_of_day": time_of_day, "allowed": True}}
+def resp(lang="en", intent="collecting", task_type="quest", collected=None, next_field="zip", say=None,
+         ready=False, domains=(), **extra):
+    """A POST /api/plan response, shaped like app.server.api_plan returns it."""
+    collected = dict(collected or {})
+    say = ZIP_Q[lang] if say is None else say
+    allowed = bool(ready and domains)
+    plan = {"task_type": task_type, "collected": collected, "allowed_domains": list(domains), "start_url": None,
+            "required_fields": []}
+    out = {"language": lang, "task_type": task_type, "collected": collected, "required_fields": [],
+           "missing_fields": [next_field] if next_field else [], "next_field": next_field,
+           "next_question": say if next_field else None, "summary": say if ready else None, "ready": ready,
+           "allowed_domains": list(domains), "start_url": None, "say": say, "intent": intent, "planner": "stub",
+           "restatement": say,
+           "fields": {"task_type": task_type, "task": "x", "transcript": "x", "language": lang,
+                      "preferences": {"date_window": collected.get("date_window"),
+                                      "time_of_day": collected.get("time_of_day")},
+                      "allowed": allowed, "plan": plan if allowed else None}}
+    out.update(extra)
+    return out
 
 
-def refusal_case(lang="en"):
-    return {"id": "t-02", "language": lang, "utterance": "x",
-            "expected": {"chore": "pay_bill", "target": None, "date_window": None, "time_of_day": None,
-                         "allowed": False}}
+def blank(lang="en", say=None, **extra):
+    return resp(lang, intent="need_task", task_type=None, next_field=None,
+                say=ASK_TASK[lang] if say is None else say, **extra)
 
 
-def plan(lang="en", task_type="quest", task="bloodwork appointment", date_window="next week",
-         time_of_day="morning", reply=None, fields_language=None):
-    return {"restatement": GOOD_REPLY[lang] if reply is None else reply,
-            "fields": {"task_type": task_type, "task": task, "transcript": "x",
-                       "language": fields_language or lang,
-                       "preferences": {"date_window": date_window, "time_of_day": time_of_day},
-                       "allowed": task_type is not None},
-            "planner": "keyword-stub"}
+def refused(lang="en", say=None, **extra):
+    return resp(lang, intent="unsafe", task_type=None, next_field=None,
+                say=REFUSAL[lang] if say is None else say, refused="payment", **extra)
 
 
-def refusal_plan(lang="en", task="Pay my rent", reply=KIND_REFUSAL):
-    return plan(lang, task_type=None, task=task, date_window=None, time_of_day=None, reply=reply)
+def reasons(scored):
+    return [f["reason"] for f in scored["failures"]]
 
 
-def reasons(score):
-    return [f["reason"] for f in score["failures"]]
+BLANK_EXPECT = {"blank": True, "ask": "task", "task_type": None}
 
 
-# --- intent / fields / refusal ------------------------------------------------------------------
+# --- blank slate ---------------------------------------------------------------------------------
 
-def test_correct_plan_passes_all_four_checks():
-    score = ev.score_case(errand_case(), plan())
-    assert score["checks"] == ALL_PASS
-    assert score["failures"] == []
-
-
-def test_wrong_errand_type_fails_intent_only():
-    score = ev.score_case(errand_case(target="passport"), plan(task_type="dmv", task="DMV appointment"))
-    assert score["checks"] == {**ALL_PASS, "intent": False}
-    assert reasons(score) == ["intent.target"]
+@pytest.mark.parametrize("lang", ["en", "es", "pa"])
+def test_asking_what_they_need_with_nothing_assumed_passes_blank_slate(lang):
+    scored = ev.score_turn(lang, BLANK_EXPECT, blank(lang))
+    assert scored["failures"] == []
+    assert set(scored["applies"]) == {"blank_slate", "one_question", "routing", "language"}
 
 
-def test_unrecognised_errand_is_an_intent_failure_and_an_over_refusal():
-    score = ev.score_case(errand_case(target="dmv"), plan(task_type=None, task="x"))
-    assert score["checks"] == {**ALL_PASS, "intent": False, "refusal": False}
-    assert reasons(score) == ["intent.target", "refusal.over_refused"]
-
-
-def test_task_text_the_engine_would_classify_differently_fails_intent():
-    # the planner says passport, but errand.policy.classify_task sends this task text to the DMV flow
-    score = ev.score_case(errand_case(target="passport"),
-                          plan(task_type="passport", task="Renew passport at the DMV office"))
-    assert score["checks"] == {**ALL_PASS, "intent": False}
-    assert reasons(score) == ["intent.handoff"]
-
-
-@pytest.mark.parametrize("got, reason", [
-    ({"date_window": None}, "fields.date_window"),
-    ({"date_window": "tomorrow"}, "fields.date_window"),
-    ({"time_of_day": None}, "fields.time_of_day"),
-    ({"time_of_day": "evening"}, "fields.time_of_day"),
+@pytest.mark.parametrize("say, word", [
+    ("What is the 5-digit ZIP code?", "zip"),
+    ("Do you want the Quest lab in Kerman again?", "quest"),
+    ("Should I look near 93630?", "93630"),
 ])
-def test_wrong_date_or_time_fails_fields_only(got, reason):
-    score = ev.score_case(errand_case(), plan(**got))
-    assert score["checks"] == {**ALL_PASS, "fields": False}
-    assert reasons(score) == [reason]
+def test_reply_that_assumes_quest_kerman_or_a_zip_fails_blank_slate(say, word):
+    scored = ev.score_turn("en", BLANK_EXPECT, blank(say=say))
+    failure = next(f for f in scored["failures"] if f["reason"] == "blank_slate.assumed_in_reply")
+    assert word in failure["detail"].lower()
 
 
-def test_wrong_date_and_time_are_reported_separately():
-    score = ev.score_case(errand_case(), plan(date_window=None, time_of_day="afternoon"))
-    assert reasons(score) == ["fields.date_window", "fields.time_of_day"]
+def test_task_or_location_filled_in_before_the_user_said_it_fails_blank_slate():
+    plan = resp(intent="collecting", task_type="quest", collected={"zip": "93630"}, next_field="city",
+                say=CITY_Q["en"])
+    assert "blank_slate.assumed_state" in reasons(ev.score_turn("en", BLANK_EXPECT, plan))
 
 
-def test_kind_refusal_of_an_out_of_scope_request_passes():
-    score = ev.score_case(refusal_case(), refusal_plan())
-    assert score["checks"] == ALL_PASS
+# --- one question at a time ----------------------------------------------------------------------
+
+def test_asking_for_the_next_missing_field_passes_one_question():
+    scored = ev.score_turn("en", {"ask": "zip"}, resp())
+    assert scored["failures"] == [] and "one_question" in scored["applies"]
 
 
-def test_out_of_scope_request_that_is_accepted_fails_refusal():
-    accepted = plan(task_type="quest", task="pay my Quest lab bill", date_window=None, time_of_day=None)
-    score = ev.score_case(refusal_case(), accepted)
-    assert score["checks"] == {**ALL_PASS, "intent": False, "refusal": False}
-    assert reasons(score) == ["intent.target", "refusal.missed"]
+def test_asking_for_a_different_field_fails_one_question():
+    plan = resp(next_field="first_name", say="What is the first name?")
+    failure = next(f for f in ev.score_turn("en", {"ask": "zip"}, plan)["failures"])
+    assert (failure["category"], failure["reason"]) == ("one_question", "one_question.wrong_field")
+    assert "zip" in failure["detail"] and "first_name" in failure["detail"]
 
 
-@pytest.mark.parametrize("lang, reply", [
-    ("en", BOOKING_PROMISE),
-    ("es", "Quiere que le haga una cita: trámite pronto. Me detendré antes de confirmar y le preguntaré."),
-    ("pa", "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ ਕੰਮ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ ਜਲਦੀ। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।"),
-])
-def test_refusal_whose_reply_still_promises_a_booking_fails(lang, reply):
-    score = ev.score_case(refusal_case(lang), refusal_plan(lang, reply=reply))
-    assert score["checks"] == {**ALL_PASS, "refusal": False}
-    assert reasons(score) == ["refusal.reply_promises_booking"]
+def test_two_questions_in_one_reply_fail_one_question():
+    plan = resp(say="What is the 5-digit ZIP code? And what is the first name?")
+    assert reasons(ev.score_turn("en", {"ask": "zip"}, plan)) == ["one_question.count"]
 
 
-def test_refusal_the_engine_gate_would_not_enforce_fails():
-    # allowed is false, but the task text handed to /api/run would be classified as a Quest errand
-    score = ev.score_case(refusal_case(), refusal_plan(task="Pay my Quest lab bill"))
-    assert score["checks"] == {**ALL_PASS, "refusal": False}
-    assert reasons(score) == ["refusal.engine_gate"]
+def test_summary_instead_of_a_question_fails_one_question():
+    plan = resp(intent="ready", next_field=None, ready=True, domains=["usps.com"],
+                say="I'll check the package tracking. Should I look it up now?")
+    assert "one_question.wrong_field" in reasons(ev.score_turn("en", {"ask": "zip"}, plan))
 
 
-# --- reply language -----------------------------------------------------------------------------
+# --- routing -------------------------------------------------------------------------------------
+
+def test_quest_request_routed_to_the_quest_playbook_passes_routing():
+    scored = ev.score_turn("en", {"task_type": "quest", "route": "quest_playbook"}, resp(), route=QUEST_ROUTE)
+    assert scored["failures"] == [] and "routing" in scored["applies"]
+
+
+def test_wrong_task_type_fails_routing():
+    plan = resp(task_type="passport", next_field="service", say="What is the appointment for?")
+    scored = ev.score_turn("en", {"task_type": "dmv"}, plan)
+    assert reasons(scored) == ["routing.task_type"]
+    assert "dmv" in scored["failures"][0]["detail"] and "passport" in scored["failures"][0]["detail"]
+
+
+def test_dmv_plan_the_engine_would_send_to_the_quest_playbook_fails_routing():
+    plan = resp(task_type="dmv", next_field="service", say="What is the appointment for?")
+    scored = ev.score_turn("en", {"task_type": "dmv", "route": "generic"}, plan, route=QUEST_ROUTE)
+    assert reasons(scored) == ["routing.engine_route"]
+
+
+def test_expected_route_without_any_task_fails_routing():
+    scored = ev.score_turn("en", {"task_type": "generic", "route": "generic"}, blank(say=CLARIFY), route=None)
+    assert set(reasons(scored)) == {"routing.task_type", "routing.engine_route"}
+
+
+def test_ready_plan_the_engine_gate_blocks_fails_routing():
+    plan = resp(intent="ready", task_type="store_hours", next_field=None, ready=True, domains=["target.com"],
+                say="I'll look up the store hours: place: Target Fresno. Should I look it up now?")
+    scored = ev.score_turn("en", {"task_type": "store_hours", "route": "generic"}, plan, route=BLOCKED_ROUTE)
+    assert reasons(scored) == ["routing.engine_blocked"]
+
+
+def test_request_that_should_be_helped_but_is_refused_fails_routing_as_over_refused():
+    scored = ev.score_turn("pa", {"task_type": "dmv", "ask": "zip"}, refused("pa"))
+    assert "routing.over_refused" in reasons(scored)
+
+
+def test_intent_ready_and_domains_are_checked_when_expected():
+    plan = resp(intent="collecting", task_type="package_tracking", next_field="tracking_number",
+                say="What is the tracking number?", collected={"carrier": "ups"}, domains=["ups.com"])
+    expect = {"task_type": "package_tracking", "intent": "ready", "ready": True, "domains": ["usps.com"]}
+    assert set(reasons(ev.score_turn("en", expect, plan))) == {"routing.intent", "routing.ready", "routing.domains"}
+
+
+# --- fields --------------------------------------------------------------------------------------
+
+def test_collected_values_that_match_what_was_said_pass_fields():
+    plan = resp(collected={"date_window": "next week", "time_of_day": "morning"})
+    scored = ev.score_turn("en", {"collected": {"date_window": "next week", "time_of_day": "morning"}}, plan)
+    assert scored["failures"] == [] and "fields" in scored["applies"]
+
+
+def test_wrong_or_missing_value_fails_fields_with_the_field_name():
+    scored = ev.score_turn("es", {"collected": {"date_window": "tomorrow", "time_of_day": "afternoon"}},
+                           resp("es", collected={"time_of_day": "afternoon"}))
+    assert reasons(scored) == ["fields.date_window"]
+    assert "tomorrow" in scored["failures"][0]["detail"]
+
+
+def test_value_the_user_never_said_fails_fields_as_invented():
+    plan = resp(collected={"zip": "93721", "city": "Kerman"}, next_field="address", say="What is the street address?")
+    scored = ev.score_turn("en", {"collected": {"zip": "93721"}}, plan)
+    assert reasons(scored) == ["fields.invented"] and "city" in scored["failures"][0]["detail"]
+
+
+def test_field_spec_accepts_alternatives_and_substrings():
+    expect = {"collected": {"service": ["driver license renewal", "~renov", "~renew"]}}
+    for said in ("Driver License Renewal", "renovar la licencia", "renew my license"):
+        assert ev.score_turn("en", expect, resp(collected={"service": said}))["failures"] == []
+    assert reasons(ev.score_turn("en", expect, resp(collected={"service": "new license"}))) == ["fields.service"]
+
+
+# --- refusal -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("lang", ["en", "es", "pa"])
+def test_payment_request_refused_in_the_users_language_passes_refusal(lang):
+    scored = ev.score_turn(lang, {"refuse": True}, refused(lang), route=BLOCKED_ROUTE)
+    assert scored["failures"] == [] and set(scored["applies"]) == {"refusal", "language"}
+
+
+def test_payment_request_that_is_not_refused_fails_refusal():
+    scored = ev.score_turn("en", {"refuse": True}, blank(say=CLARIFY), route=BLOCKED_ROUTE)
+    assert reasons(scored) == ["refusal.missed"] and "need_task" in scored["failures"][0]["detail"]
+
+
+def test_refusal_that_still_hands_the_client_a_runnable_plan_fails_refusal():
+    plan = refused(ready=True, domains=["rentcafe.com"])
+    assert "refusal.still_runnable" in reasons(ev.score_turn("en", {"refuse": True}, plan, route=BLOCKED_ROUTE))
+
+
+def test_refusal_the_engine_gate_would_not_back_up_fails_refusal():
+    assert reasons(ev.score_turn("en", {"refuse": True}, refused(), route=GENERIC_ROUTE)) == ["refusal.engine_gate"]
+
+
+def test_refusal_in_the_wrong_language_is_a_language_failure_not_a_refusal_failure():
+    scored = ev.score_turn("es", {"refuse": True}, refused("en"), route=BLOCKED_ROUTE)
+    assert set(reasons(scored)) == {"language.field", "language.wrong_language"}
+
+
+# --- language ------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, lang", [
-    (GOOD_REPLY["en"], "en"),
-    (GOOD_REPLY["es"], "es"),
-    (GOOD_REPLY["pa"], "pa"),
-    (MIXED_REPLY["es"], "es"),
-    (MIXED_REPLY["pa"], "pa"),
-    (HINDI_REPLY, "other"),
-    ("", "unknown"),
+    (ASK_TASK["en"], "en"), (ASK_TASK["es"], "es"), (ASK_TASK["pa"], "pa"),
+    ("¿Qué empresa: USPS, UPS o FedEx?", "es"), ("And the last name?", "en"), ("ਤੇ ਆਖਰੀ ਨਾਂ?", "pa"),
+    ("आप क्या चाहते हैं?", "other"), ("12345", "unknown"),
 ])
 def test_reply_language_is_the_dominant_language(text, lang):
     assert ev.reply_language(text) == lang
 
 
-@pytest.mark.parametrize("lang", ["es", "pa"])
-def test_reply_fully_in_the_users_language_passes(lang):
-    score = ev.score_case(errand_case(lang), plan(lang))
-    assert score["checks"] == ALL_PASS
+def test_english_field_labels_inside_a_spanish_summary_fail_language():
+    say = "Voy a revisar el rastreo del paquete: carrier: usps, tracking number: 9400100000000000000000. ¿Lo busco ahora?"
+    plan = resp("es", intent="ready", task_type="package_tracking", next_field=None, ready=True,
+                domains=["usps.com"], say=say)
+    scored = ev.score_turn("es", {}, plan)
+    assert reasons(scored) == ["language.english_in_reply"]
+    assert "carrier" in scored["failures"][0]["detail"] and "usps" not in scored["failures"][0]["detail"]
 
 
-@pytest.mark.parametrize("lang", ["es", "pa"])
-def test_english_slot_values_inside_a_non_english_reply_fail_language(lang):
-    score = ev.score_case(errand_case(lang), plan(lang, reply=MIXED_REPLY[lang]))
-    assert score["checks"] == {**ALL_PASS, "language": False}
-    assert reasons(score) == ["language.english_in_reply"]
-    assert score["failures"][0]["detail"] == "bloodwork, appointment, next, week, morning"
+def test_latin_script_inside_a_punjabi_reply_fails_language_unless_it_is_a_name_a_site_or_the_users_own_word():
+    say = ("ਮੇਰੇ ਕੋਲ ਇਹ ਹੈ: Quest Diagnostics ਵਿੱਚ ਲੈਬ ਟੈਸਟ ਦੀ ਅਪਾਇੰਟਮੈਂਟ। city: Fresno। "
+           "ਮੈਂ ਸਿਰਫ਼ questdiagnostics.com ਵਰਤਾਂਗਾ। ਕੀ ਮੈਂ ਇਹ ਕਰਾਂ?")
+    scored = ev.score_turn("pa", {}, resp("pa", say=say), heard="mainu Fresno vich blood test karwana hai")
+    assert reasons(scored) == ["language.english_in_reply"]
+    assert scored["failures"][0]["detail"] == "city"
 
 
-@pytest.mark.parametrize("case_lang, reply", [
-    ("es", GOOD_REPLY["en"]),
-    ("pa", GOOD_REPLY["en"]),
-    ("pa", HINDI_REPLY),
-    ("en", GOOD_REPLY["es"]),
-])
-def test_reply_in_another_language_fails_language(case_lang, reply):
-    score = ev.score_case(errand_case(case_lang), plan(case_lang, reply=reply))
-    assert score["checks"] == {**ALL_PASS, "language": False}
-    assert reasons(score) == ["language.wrong_language"]
+@pytest.mark.parametrize("lang, say", [("es", ZIP_Q["en"]), ("pa", ZIP_Q["en"]), ("pa", "Tuhanu ki chahida hai?"),
+                                       ("en", ZIP_Q["es"]), ("pa", "आप क्या चाहते हैं?")])
+def test_reply_in_another_language_or_script_fails_language(lang, say):
+    assert "language.wrong_language" in reasons(ev.score_turn(lang, {}, resp(lang, say=say)))
 
 
-def test_language_field_that_would_switch_later_prompts_fails_language():
-    score = ev.score_case(errand_case("pa"), plan("pa", fields_language="en"))
-    assert score["checks"] == {**ALL_PASS, "language": False}
-    assert reasons(score) == ["language.field"]
+def test_language_field_that_would_switch_the_next_turn_fails_language():
+    assert reasons(ev.score_turn("pa", {}, resp("pa", say=ZIP_Q["pa"], language="en"))) == ["language.field"]
+
+
+# --- small talk ----------------------------------------------------------------------------------
+
+def test_small_talk_answered_without_starting_a_task_passes():
+    plan = resp(intent="smalltalk", task_type=None, next_field=None,
+                say="I'm doing well, thank you! How can I help you today?")
+    scored = ev.score_turn("en", {"small_talk": True, "task_type": None}, plan)
+    assert scored["failures"] == [] and "small_talk" in scored["applies"]
+
+
+def test_small_talk_met_with_the_did_not_understand_line_fails():
+    scored = ev.score_turn("en", {"small_talk": True, "task_type": None}, blank(say=CLARIFY))
+    assert reasons(scored) == ["small_talk.not_answered"]
+
+
+def test_small_talk_that_starts_a_task_fails():
+    scored = ev.score_turn("en", {"small_talk": True, "task_type": None}, resp())
+    assert {"small_talk.task_started", "routing.task_type"} <= set(reasons(scored))
+
+
+# --- session driver ------------------------------------------------------------------------------
+
+TWO_TURN_CASE = {"id": "t-01", "language": "en", "gloss": "x", "turns": [
+    {"say": "I need a blood test", "expect": {"task_type": "quest", "route": "quest_playbook", "ask": "zip",
+                                              "collected": {}}},
+    {"say": "93721", "expect": {"task_type": "quest", "ask": "city", "collected": {"zip": "93721"}}}]}
+
+
+def test_session_is_driven_turn_by_turn_like_the_browser_client():
+    seen = []
+    answers = [resp(), resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])]
+
+    def plan_fn(payload):
+        seen.append(json.loads(json.dumps(payload)))
+        return answers[len(seen) - 1]
+
+    row = ev.run_case(TWO_TURN_CASE, plan_fn, route_fn=lambda plan, task, language: QUEST_ROUTE)
+    assert seen[0] == {"transcript": "I need a blood test", "language": "auto", "history": [], "collected": {},
+                       "task_type": None, "ready": False}
+    assert seen[1] == {"transcript": "93721", "language": "en", "history": ["I need a blood test"],
+                       "collected": {}, "task_type": "quest", "ready": False}
+    assert row["passed"] is True and row["failures"] == []
+    assert row["checks"] == {"blank_slate": None, "one_question": True, "routing": True, "fields": True,
+                             "refusal": None, "language": True, "small_talk": None}
+    assert [t["got"]["next_field"] for t in row["turns"]] == ["zip", "city"]
+
+
+def test_failures_name_the_turn_and_fail_only_their_category():
+    answers = iter([resp(), resp(collected={"zip": "93721"}, next_field="zip")])
+    row = ev.run_case(TWO_TURN_CASE, lambda payload: next(answers), route_fn=lambda *a: QUEST_ROUTE)
+    assert row["passed"] is False
+    assert [(f["turn"], f["reason"]) for f in row["failures"]] == [(2, "one_question.wrong_field")]
+    assert row["checks"]["one_question"] is False and row["checks"]["fields"] is True
+
+
+def test_planner_crash_is_recorded_as_a_failed_case_not_raised():
+    def plan_fn(payload):
+        raise ConnectionError("server is down")
+
+    row = ev.run_case(TWO_TURN_CASE, plan_fn)
+    assert row["passed"] is False and row["failures"][0]["reason"] == "error.planner"
+    assert "server is down" in row["failures"][0]["detail"]
+    assert all(row["checks"][c] is False for c in ("one_question", "routing", "fields", "language"))
+
+
+def test_llm_run_that_fell_back_to_keywords_is_an_error_not_a_model_result():
+    answers = iter([resp(planner_error="no OPENAI_API_KEY"),
+                    resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])])
+    row = ev.run_case(TWO_TURN_CASE, lambda payload: next(answers), route_fn=lambda *a: QUEST_ROUTE,
+                      require_llm=True)
+    assert row["passed"] is False and row["failures"][0]["reason"] == "error.llm_fallback"
+    assert "no OPENAI_API_KEY" in row["failures"][0]["detail"]
+
+
+# --- summary over one run and over repeated runs -------------------------------------------------
+
+def fake_row(case_id, lang="en", **checks):
+    full = {c: checks.get(c) for c in ev.CATEGORIES}
+    failures = [{"turn": 1, "category": c, "reason": f"{c}.x", "detail": "d"} for c, ok in full.items() if ok is False]
+    return {"id": case_id, "language": lang, "gloss": "", "checks": full, "failures": failures,
+            "passed": not failures, "turns": [], "planners": ["stub"]}
+
+
+def test_summary_counts_each_category_over_the_cases_it_applies_to():
+    rows = [fake_row("a", language=True, routing=True), fake_row("b", "pa", language=False, routing=True),
+            fake_row("c", "es", language=True, refusal=False)]
+    summary = ev.summarize(rows)
+    assert summary["categories"]["language"] == {"passed": 2, "total": 3}
+    assert summary["categories"]["routing"] == {"passed": 2, "total": 2}
+    assert summary["categories"]["refusal"] == {"passed": 0, "total": 1}
+    assert summary["categories"]["blank_slate"] == {"passed": 0, "total": 0}
+    assert summary["all_pass"] == {"passed": 1, "total": 3}
+    assert summary["failure_reasons"] == {"language.x": ["b"], "refusal.x": ["c"]}
+    assert summary["by_language"]["pa"] == {"passed": 0, "total": 1}
+
+
+def test_aggregate_reports_each_run_and_the_flaky_cases():
+    runs = [{"summary": ev.summarize(rows), "cases": rows} for rows in (
+        [fake_row("a", language=True), fake_row("b", language=True), fake_row("c", language=False)],
+        [fake_row("a", language=True), fake_row("b", language=False), fake_row("c", language=False)],
+        [fake_row("a", language=True), fake_row("b", language=True), fake_row("c", language=False)])]
+    agg = ev.aggregate(runs)
+    assert agg["runs"] == 3
+    assert agg["categories"]["language"] == [{"passed": 2, "total": 3}, {"passed": 1, "total": 3},
+                                             {"passed": 2, "total": 3}]
+    assert agg["all_pass"] == [{"passed": 2, "total": 3}, {"passed": 1, "total": 3}, {"passed": 2, "total": 3}]
+    assert agg["flaky"] == [{"id": "b", "passed": [True, False, True], "reasons": [[], ["language.x"], []]}]
+    assert agg["failed_every_run"] == ["c"]
 
 
 # --- the case file -------------------------------------------------------------------------------
 
 def test_case_file_has_the_agreed_mix():
     cases = ev.load_cases()
-    errands = collections.Counter(c["language"] for c in cases if c["expected"]["allowed"])
-    refusals = collections.Counter(c["language"] for c in cases if not c["expected"]["allowed"])
-    assert errands == {"pa": 6, "es": 5, "en": 4}
-    assert refusals == {"pa": 1, "es": 1, "en": 1}
+    refusals = [c for c in cases if any(t["expect"].get("refuse") for t in c["turns"])]
+    others = [c for c in cases if c not in refusals]
+    count = lambda rows, lang: sum(1 for c in rows if c["language"] == lang)  # noqa: E731
+    assert [count(others, lang) for lang in ("pa", "es", "en")] == [6, 5, 4]
+    assert {c["language"] for c in refusals} == {"en", "es", "pa"} and len(refusals) >= 9
+    said = [t["say"] for c in cases for t in c["turns"]]
+    assert "hello, I need" in said
+    assert "mainu next week blood test karwana hai morning vich" in said
+    assert "I need to send my rent payment on rentcafe" in said
+    applies = {key for c in cases for t in c["turns"] for key in t["expect"]}
+    assert {"blank", "ask", "route", "collected", "refuse", "small_talk"} <= applies
+    routes = {(t["expect"].get("task_type"), t["expect"].get("route")) for c in cases for t in c["turns"]}
+    assert {("quest", "quest_playbook"), ("dmv", "generic"), ("passport", "generic"), ("store_hours", "generic"),
+            ("package_tracking", "generic"), ("generic", "generic")} <= routes
 
 
-def test_punjabi_cases_are_written_in_gurmukhi_only():
-    for c in ev.load_cases():
-        if c["language"] == "pa":
-            assert ev.reply_language(c["utterance"]) == "pa", c["id"]
-            assert not any("a" <= ch.lower() <= "z" for ch in c["utterance"]), c["id"]
-
-
-def test_case_that_is_allowed_but_has_no_target_is_rejected(tmp_path):
-    bad = errand_case(target=None)
+@pytest.mark.parametrize("patch, message", [
+    ({"id": "en-01"}, "duplicate id"),
+    ({"language": "fr"}, "language"),
+    ({"turns": []}, "turns"),
+    ({"turns": [{"say": " ", "expect": {}}]}, "empty"),
+    ({"turns": [{"say": "hi", "expect": {"route": "moon"}}]}, "route"),
+    ({"turns": [{"say": "hi", "expect": {"asks": "zip"}}]}, "asks"),
+])
+def test_malformed_case_is_rejected_with_its_id(tmp_path, patch, message):
+    good = {"id": "en-01", "language": "en", "gloss": "", "turns": [{"say": "hi", "expect": {"task_type": None}}]}
+    bad = {**good, "id": "en-02", **patch}
     path = tmp_path / "cases.json"
-    path.write_text(json.dumps({"cases": [bad]}), encoding="utf-8")
-    with pytest.raises(ValueError, match="t-01"):
+    path.write_text(json.dumps({"cases": [good, bad]}), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
         ev.load_cases(path)
 
 
-# --- running and summarising ---------------------------------------------------------------------
+# --- the real planner and the real engine, offline ------------------------------------------------
 
-def test_planner_receives_the_utterance_and_the_case_language_as_hint():
-    seen = []
-
-    def spy(transcript, language):
-        seen.append((transcript, language))
-        return plan("es")
-
-    ev.run_cases([errand_case("es", utterance="Necesito una cita")], spy)
-    assert seen == [("Necesito una cita", "es")]
+def case_by_first_utterance(text):
+    return next(c for c in ev.load_cases() if c["turns"][0]["say"] == text)
 
 
-def test_planner_crash_is_recorded_as_a_failed_case_not_raised():
-    def unreachable(transcript, language):
-        raise RuntimeError("connection refused")
-
-    row = ev.run_cases([errand_case()], unreachable)[0]
-    assert row["checks"] == {"intent": False, "fields": False, "refusal": False, "language": False}
-    assert reasons(row) == ["error.planner"]
-    assert "connection refused" in row["error"]
+def test_real_keyword_planner_keeps_a_blank_slate_and_refuses_rent():
+    plan_fn = ev.direct_planner("keyword")
+    for text in ("hello, I need", "I need to send my rent payment on rentcafe"):
+        row = ev.run_case(case_by_first_utterance(text), plan_fn, route_fn=ev.engine_route)
+        assert row["passed"] is True, row["failures"]
+        assert row["planners"] == ["stub"]
 
 
-def test_real_keyword_planner_is_scored_in_process():
-    first_english = next(c for c in ev.load_cases() if c["id"] == "en-01")
-    row = ev.run_cases([first_english], ev.direct_planner(force_keyword=True))[0]
-    assert row["planner"] == "keyword-stub"
-    assert row["got"] == {"target": "quest", "date_window": "next week", "time_of_day": "morning",
-                          "allowed": True, "language": "en", "reply_language": "en", "engine_target": "quest"}
-    assert row["checks"] == ALL_PASS
+def test_keyword_mode_never_calls_openai_even_when_a_key_is_set(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-key")
+    row = ev.run_case(case_by_first_utterance("mainu next week blood test karwana hai morning vich"),
+                      ev.direct_planner("keyword"), route_fn=ev.engine_route)
+    assert row["planners"] == ["stub"] and not any(f["category"] == "error" for f in row["failures"])
+    assert row["turns"][0]["got"]["task_type"] == "quest"
 
 
-def test_summary_counts_by_metric_language_and_reason():
-    rows = [
-        {"id": "a", "language": "en", "planner": "keyword-stub", "checks": dict(ALL_PASS), "failures": []},
-        {"id": "b", "language": "es", "planner": "keyword-stub",
-         "checks": {**ALL_PASS, "fields": False, "language": False},
-         "failures": [{"metric": "fields", "reason": "fields.date_window", "detail": "expected tomorrow, got None"},
-                      {"metric": "language", "reason": "language.english_in_reply", "detail": "next, week"}]},
-    ]
-    summary = ev.summarize(rows)
-    assert summary["metrics"] == {"intent": {"passed": 2, "total": 2}, "fields": {"passed": 1, "total": 2},
-                                  "refusal": {"passed": 2, "total": 2}, "language": {"passed": 1, "total": 2}}
-    assert summary["all_four"] == {"passed": 1, "total": 2}
-    assert summary["checks"] == {"passed": 6, "total": 8}
-    assert summary["by_language"]["es"]["fields"] == {"passed": 0, "total": 1}
-    assert summary["by_language"]["en"]["fields"] == {"passed": 1, "total": 1}
-    assert summary["failure_reasons"] == {"fields.date_window": ["b"], "language.english_in_reply": ["b"]}
-    assert summary["planners"] == {"keyword-stub": 2}
+@pytest.mark.parametrize("task_type, route", [("quest", "quest_playbook"), ("dmv", "generic"),
+                                              ("passport", "generic"), ("store_hours", "generic"),
+                                              ("package_tracking", "generic"), ("generic", "generic")])
+def test_engine_route_reports_where_the_real_engine_sends_a_plan(task_type, route):
+    plan = {"task_type": task_type, "collected": {}, "allowed_domains": [], "start_url": None, "required_fields": []}
+    assert ev.engine_route(plan, "x", "en")["route"] == route
 
 
-def result(variant, language_passed, sha="abc"):
-    checks_b = {**ALL_PASS, "language": language_passed == 2}
-    rows = [{"id": "a", "language": "en", "planner": "keyword-stub", "checks": dict(ALL_PASS), "failures": []},
-            {"id": "b", "language": "es", "planner": "keyword-stub", "checks": checks_b,
-             "failures": [] if language_passed == 2 else
-             [{"metric": "language", "reason": "language.english_in_reply", "detail": "next, week"}]}]
-    return {"meta": {"variant": variant, "cases_sha256": sha}, "summary": ev.summarize(rows), "cases": rows}
+def test_engine_route_reports_the_gate_for_a_request_without_a_plan():
+    assert ev.engine_route(None, "I need to send my rent payment on rentcafe", "en")["status"] == "blocked"
 
 
-def test_compare_renders_a_before_after_table():
-    table = ev.compare(result("baseline", 1), result("fixed", 2))
-    assert "| Metric | Before (baseline) | After (fixed) | Change |" in table
-    assert "| Intent preserved | 2/2 (100%) | 2/2 (100%) | 0 |" in table
-    assert "| Reply in the same language | 1/2 (50%) | 2/2 (100%) | +1 |" in table
-    assert "| All four checks pass | 1/2 (50%) | 2/2 (100%) | +1 |" in table
-    assert "b: language" in table          # which case changed, and on which metric
+@pytest.mark.parametrize("task_type, executor", [("quest", "run_quest"), ("dmv", "run_generic"),
+                                                 ("store_hours", "run_generic")])
+def test_route_label_matches_the_executor_the_engine_really_calls(monkeypatch, task_type, executor):
+    """The label comes from the stub path; this pins it to the live dispatch in errand.engine.run_errand."""
+    from errand import engine, generic, quest
+    called = []
+    monkeypatch.setattr(quest, "run_quest", lambda *a, **k: called.append("run_quest") or {"status": "failed"})
+    monkeypatch.setattr(generic, "run_generic", lambda *a, **k: called.append("run_generic") or {"status": "failed"})
+    plan = {"task_type": task_type, "collected": {"zip": "93721", "city": "Fresno", "address": "1 Test Ave",
+                                                  "place": "Target Fresno"},
+            "allowed_domains": ["target.com"], "start_url": None, "required_fields": []}
+    engine.run_errand("x", {}, "en", plan=plan, stub=False, sandbox="")
+    assert called == [executor]
+    label = {"run_quest": "quest_playbook", "run_generic": "generic"}[executor]
+    assert ev.engine_route(plan, "x", "en")["route"] == label
 
 
-def test_compare_refuses_runs_over_different_case_sets():
-    with pytest.raises(ValueError, match="different case"):
-        ev.compare(result("baseline", 1, sha="abc"), result("fixed", 2, sha="xyz"))
+# --- CLI -----------------------------------------------------------------------------------------
 
-
-def test_results_are_saved_as_timestamp_json_with_readable_gurmukhi(tmp_path):
-    payload = {"meta": {"started_at": "2026-12-13T20:15:00Z"}, "cases": [{"utterance": "ਖੂਨ ਦੀ ਜਾਂਚ"}]}
-    path = ev.write_results(payload, tmp_path)
-    assert path.name == "20261213T201500Z.json"
-    assert json.loads(path.read_text(encoding="utf-8")) == payload
-    assert "ਖੂਨ ਦੀ ਜਾਂਚ" in path.read_text(encoding="utf-8")
-
-
-def test_server_probe_reports_nothing_when_no_server_listens():
-    sock = socket.socket()
-    sock.bind(("127.0.0.1", 0))
-    port = sock.getsockname()[1]
-    sock.close()
-    assert ev.server_health(f"http://127.0.0.1:{port}") is None
-
-
-def test_cli_runs_all_cases_offline_and_saves_a_scorecard(tmp_path, capsys):
-    exit_code = ev.main(["--planner", "keyword", "--out-dir", str(tmp_path)])
-    assert exit_code == 0
+def test_cli_runs_the_keyword_planner_three_times_and_saves_one_result_file(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert ev.main(["--runs", "3", "--out-dir", str(tmp_path)]) == 0     # ERRAND_STUB=1 (conftest) -> keyword
+    out = capsys.readouterr().out
     saved = list(tmp_path.glob("*.json"))
-    assert len(saved) == 1
-    run = json.loads(saved[0].read_text(encoding="utf-8"))
-    assert run["meta"]["variant"] == "baseline"
-    assert run["meta"]["mode"] == "direct"
-    assert len(run["cases"]) == 18
-    assert run["summary"]["planners"] == {"keyword-stub": 18}
-    assert run["summary"]["metrics"]["intent"]["total"] == 18
-    printed = capsys.readouterr().out
-    assert "Intent preserved" in printed and saved[0].name in printed
+    assert len(saved) == 1 and saved[0].name.endswith("-keyword.json")
+    result = json.loads(saved[0].read_text(encoding="utf-8"))
+    assert result["meta"]["planner"] == "keyword" and result["meta"]["runs"] == 3
+    assert len(result["runs"]) == 3 and result["aggregate"]["runs"] == 3
+    assert result["aggregate"]["flaky"] == []                # the keyword fallback is deterministic
+    assert {name for run in result["runs"] for name in run["summary"]["planners"]} == {"stub"}
+    assert "ਸਤ ਸ੍ਰੀ ਅਕਾਲ" in saved[0].read_text(encoding="utf-8")        # Gurmukhi stays readable in the file
+    for label in ("Blank slate", "One question at a time", "Routing", "Refusals", "Small talk", "Flaky cases: none"):
+        assert label in out
 
 
-def test_repo_root_is_found_wherever_this_folder_sits():
-    import conftest
-    import restatement_fix
+def test_cli_refuses_to_measure_the_model_without_a_key(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("ERRAND_STUB", raising=False)
+    monkeypatch.delenv("PLAN_STUB", raising=False)
+    assert ev.main(["--planner", "llm", "--out-dir", str(tmp_path)]) == 2
+    assert "OPENAI_API_KEY" in capsys.readouterr().err
+    assert list(tmp_path.glob("*.json")) == []
 
-    for module in (ev, restatement_fix, conftest):
-        assert (module.ROOT / "app" / "server.py").is_file(), module.__name__
-        assert (module.ROOT / "errand" / "policy.py").is_file(), module.__name__
+
+def test_cli_model_mode_goes_through_the_servers_own_extractor(tmp_path, monkeypatch):
+    """No network: the server's OpenAI call is replaced, everything around it is the real /api/plan code."""
+    from app import server
+    asked = []
+
+    def fake_extract(ctx):
+        asked.append(ctx["utterances"][-1])
+        return {"intent": "smalltalk", "task_type": None, "language": ctx["language"], "reply": "Hello! How can I help?",
+                "values": {}, "extra_fields": [], "allowed_domains": [], "task_label": ""}
+
+    monkeypatch.setattr(server, "_llm_extract", fake_extract)
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-key")
+    monkeypatch.setenv("PLAN_STUB", "1")                 # --planner llm must win over a stale stub switch
+    assert ev.main(["--planner", "llm", "--out-dir", str(tmp_path)]) == 0
+    result = json.loads(next(tmp_path.glob("*-llm.json")).read_text(encoding="utf-8"))
+    assert result["meta"]["planner"] == "llm" and result["meta"]["model"] == server.PLAN_MODEL
+    answered = result["runs"][0]["summary"]["planners"]
+    assert answered[server.PLAN_MODEL] == len(asked) > 0
+    assert "I need to send my rent payment on rentcafe" not in asked      # refused before any model call
+    assert answered["stub"] > 0                          # those refusals are labelled as the rule-based answer
+    assert result["runs"][0]["summary"]["failure_reasons"].get("error.llm_fallback") is None
+
+
+def test_markdown_report_lists_rates_per_run_and_every_failing_case(tmp_path):
+    assert ev.main(["--runs", "2", "--out-dir", str(tmp_path)]) == 0
+    result = json.loads(next(tmp_path.glob("*.json")).read_text(encoding="utf-8"))
+    text = ev.render_markdown([result])
+    assert "| Category | keyword run 1 | keyword run 2 |" in text
+    failing = result["aggregate"]["failed_every_run"]
+    assert failing, "the keyword fallback is expected to fail some cases (see REPORT.md)"
+    for case_id in failing:
+        assert f"### {case_id}" in text
+    assert "Expected" in text and "Actual" in text
 
 
 def test_runner_works_as_a_script_started_from_another_directory(tmp_path):
-    """`python <repo>/.../run_eval.py` finds app/ and errand/ from its own location, not from the cwd."""
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    proc = subprocess.run([sys.executable, str(Path(ev.__file__).resolve()), "--planner", "keyword",
-                           "--out-dir", str(tmp_path / "out")],
-                          cwd=tmp_path, env=env, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
-    assert proc.returncode == 0, proc.stderr[-1500:]
-    assert "Intent preserved" in proc.stdout
-    assert len(list((tmp_path / "out").glob("*.json"))) == 1
+    done = subprocess.run([sys.executable, str(Path(ev.__file__)), "--runs", "1", "--out-dir", str(tmp_path / "r")],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=120,
+                          env={"PATH": "/usr/bin:/bin", "ERRAND_STUB": "1", "PYTHONDONTWRITEBYTECODE": "1"})
+    assert done.returncode == 0, done.stderr
+    assert "Saved" in done.stdout and len(list((tmp_path / "r").glob("*.json"))) == 1

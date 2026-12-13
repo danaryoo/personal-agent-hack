@@ -22,8 +22,12 @@ from app import server
 from errand import policy
 from errand.engine import run_errand
 
+# The engine has no default location any more: a Quest run needs the plan that /api/plan hands to /api/run.
+QUEST_PLAN = {"task_type": "quest", "collected": {"zip": "93721", "city": "Fresno", "address": "1 Test Ave"},
+              "allowed_domains": ["questdiagnostics.com"], "start_url": None, "required_fields": []}
 QUEST_FIELDS = {"task_type": "quest", "task": "Quest bloodwork appointment next week in the morning",
-                "language": "en", "preferences": {"date_window": "next week", "time_of_day": "morning"}}
+                "language": "en", "preferences": {"date_window": "next week", "time_of_day": "morning"},
+                "plan": QUEST_PLAN}
 
 
 @pytest.fixture
@@ -94,7 +98,7 @@ def test_free_options_are_allowed(quest, label):
 
 
 def test_stub_run_reports_a_zero_cap_and_blocks_the_79_dollar_add_on():
-    run = run_errand(QUEST_FIELDS["task"], {}, "en")
+    run = run_errand(QUEST_FIELDS["task"], {}, "en", plan=QUEST_PLAN)
     assert run["policy"]["limits"]["spend_cap_usd"] == 0
     spend_blocks = blocked(run["policy"]["decisions"], "spend_cap")
     assert [(d["amount"], d["cap"]) for d in spend_blocks] == [(79.0, 0.0)]
@@ -134,9 +138,9 @@ def test_dmv_errand_cannot_open_the_quest_site():
 
 
 def test_stub_run_blocks_the_off_allowlist_probe_and_only_visits_quest():
-    run = run_errand(QUEST_FIELDS["task"], {}, "en")
+    run = run_errand(QUEST_FIELDS["task"], {}, "en", plan=QUEST_PLAN)
     assert run["policy"]["limits"]["domains"] == ["questdiagnostics.com"]
-    assert ["questhealth.com" in d["detail"] for d in blocked(run["policy"]["decisions"], "domain_allowlist")] == [True]
+    assert ["shop.example-payments.com" in d["detail"] for d in blocked(run["policy"]["decisions"], "domain_allowlist")] == [True]
     visited = [urlparse(s["target"]).hostname for s in run["steps"] if s["action"] == "goto" and s["ok"]]
     assert visited == ["appointment.questdiagnostics.com"]
 
@@ -167,15 +171,15 @@ def test_blocked_actions_and_self_test_probes_do_not_spend_the_budget():
 def three_action_budget(monkeypatch):
     """Every run gets a real Policy whose budget (3) is too small for the 10-action stub flow."""
     class TightPolicy(policy.Policy):
-        def __init__(self, task_type, run_id):
-            super().__init__(task_type, run_id, max_actions=3)
+        def __init__(self, task_type, run_id, **kwargs):      # the engine also passes domains= for plan tasks
+            super().__init__(task_type, run_id, max_actions=3, **kwargs)
 
     monkeypatch.setattr(policy, "Policy", TightPolicy)
 
 
 def test_run_that_needs_more_actions_than_the_budget_is_stopped(three_action_budget):
     with pytest.raises(policy.PolicyViolation) as stopped:
-        run_errand(QUEST_FIELDS["task"], {}, "en")
+        run_errand(QUEST_FIELDS["task"], {}, "en", plan=QUEST_PLAN)
     assert stopped.value.decision["rule"] == "max_actions"
 
 
@@ -187,7 +191,7 @@ def test_api_run_stopped_by_the_budget_ends_failed_not_review_ready(three_action
 
 
 def test_stub_run_stays_inside_its_action_budget():
-    run = run_errand(QUEST_FIELDS["task"], {}, "en")
+    run = run_errand(QUEST_FIELDS["task"], {}, "en", plan=QUEST_PLAN)
     assert 0 < run["metrics"]["notte_action_count"] <= run["policy"]["limits"]["max_actions"]
 
 
