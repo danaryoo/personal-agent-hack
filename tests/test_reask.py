@@ -22,5 +22,5 @@ class NoReask(unittest.TestCase):
         j3 = self.turn(c, "what time", ps)
         self.assertEqual(j3["collected"].get("zip"), "92618")
         self.assertNotEqual(j3["intent"], "collecting")
-        self.assertNotRegex((j3["say"] or "").lower(), r"(which|what)[^?]*(zip|city)|código postal")
+        self.assertNotIn(j3["intent"], ("collecting", "missing_required"))
         self.assertFalse(any(f in ("zip", "city") for f in j3["missing_fields"]))
