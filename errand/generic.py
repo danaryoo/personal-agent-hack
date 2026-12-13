@@ -146,6 +146,17 @@ def run_generic(task, patient, language, prefs, pol: Policy, log: StepLog, plan:
     out = {"status": "failed", "flow": "info" if info else "generic", "review_details": {}, "chosen_slot": None,
            "verification": None, "metrics": {"notte_session_id": None, "notte_viewer_url": None, "notte_replay_url": None}}
     collected = dict((plan or {}).get("collected") or {})
+    if os.getenv("DEMO") == "1":   # demo: every form field gets an obviously fake test value, so nothing is left empty
+        from .planner import fake_profile, fake_for_field
+        prof = fake_profile(collected)
+        for k in ("first_name", "last_name", "dob", "sex", "phone", "email", "address", "insurance", "license_number", "id_number", "case_number"):
+            if not collected.get(k) and prof.get(k):
+                collected[k] = prof[k]
+        for k in ((plan or {}).get("required_fields") or []):
+            if not collected.get(k):
+                fv = fake_for_field(k, prof)
+                if fv:
+                    collected[k] = fv
     if not collected:   # legacy callers: fake test patient
         collected = {k: patient.get(k) for k in ("first_name", "last_name", "dob", "email", "phone", "zip") if patient.get(k)}
     domains = list(pol.domains)

@@ -388,9 +388,79 @@ Q_SITE = {"en": "Which website should I use?", "es": "\u00bfQu\u00e9 sitio web u
 _log = logging.getLogger("errand.planner")
 
 
+ROMAN_LANGS = {"pa", "hi", "ur", "ar", "bn", "gu", "ta", "te", "ko", "ja", "zh", "ru", "th", "he", "fa", "mr", "ne"}
+
+
+def script_of(text: str, lang: str) -> str | None:
+    """'native' if the user wrote in a non-Latin script, 'roman' if a non-Latin-script language was typed/heard in Latin letters, else None."""
+    letters = [ch for ch in (text or "") if ch.isalpha()]
+    if not letters:
+        return None
+    latin = sum(1 for ch in letters if ch.isascii())
+    if latin < len(letters) * 0.5:
+        return "native"
+    return "roman" if lang in ROMAN_LANGS else "latin"
+
+
+# ---- DEMO fake test profile: obviously fake, never a real person; placed in the area the user named ----
+AREA = {  # city (lower) -> (street address, ZIP, phone area code)
+    "fresno": ("100 Test Street", "93721", "559"), "san francisco": ("100 Test Street", "94103", "415"),
+    "irvine": ("100 Test Street", "92618", "949"), "tustin": ("100 Test Street", "92780", "714"),
+    "los angeles": ("100 Test Street", "90012", "213"), "sacramento": ("100 Test Street", "95814", "916"),
+    "san jose": ("100 Test Street", "95113", "408"), "oakland": ("100 Test Street", "94612", "510"),
+    "san diego": ("100 Test Street", "92101", "619"), "bakersfield": ("100 Test Street", "93301", "661"),
+    "modesto": ("100 Test Street", "95354", "209"), "stockton": ("100 Test Street", "95202", "209"),
+    "anaheim": ("100 Test Street", "92805", "714"), "santa ana": ("100 Test Street", "92701", "714"),
+    "long beach": ("100 Test Street", "90802", "562"), "riverside": ("100 Test Street", "92501", "951"),
+}
+ZIP_AREA = {"937": ("Fresno", "559"), "941": ("San Francisco", "415"), "926": ("Irvine", "949"), "927": ("Santa Ana", "714"),
+            "900": ("Los Angeles", "213"), "958": ("Sacramento", "916"), "951": ("San Jose", "408"), "946": ("Oakland", "510"),
+            "921": ("San Diego", "619"), "933": ("Bakersfield", "661"), "953": ("Modesto", "209"), "952": ("Stockton", "209"),
+            "928": ("Anaheim", "714"), "908": ("Long Beach", "562"), "925": ("Riverside", "951")}
+
+
+def fake_profile(vals: dict) -> dict:
+    """The one fake test profile, adapted to the user's place. Test-only patterns: license X0000001, phone 555-01xx."""
+    city = str(vals.get("city") or "").strip()
+    z = str(vals.get("zip") or "").strip()
+    addr, zipc, area = "100 Test Street", "", "555"
+    key = city.lower()
+    if key in AREA:
+        addr, zipc, area = AREA[key]
+    elif re.fullmatch(r"\d{5}", z) and z[:3] in ZIP_AREA:
+        c2, area = ZIP_AREA[z[:3]]
+        city = city or c2
+        zipc = z
+    prof = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
+            "email": "test@example.com", "insurance": "bring card to appointment",
+            "phone": f"{area}5550100" if area != "555" else "5555550100",
+            "address": addr, "license_number": "X0000001", "id_number": "X0000001", "case_number": "TEST-0001"}
+    if city:
+        prof["city"] = city
+    if zipc and not z:
+        prof["zip"] = zipc
+    return prof
+
+
+def fake_for_field(name: str, prof: dict) -> str:
+    """A generated fake for any other form field, by what its name suggests. Never an SSN or card number."""
+    n = name.lower()
+    if any(w in n for w in ("ssn", "social", "card", "cvv", "payment", "bank", "account")):
+        return ""                                   # never fill payment or SSN-like fields
+    for key, words in (("license_number", ("license", "licence", "dl_")), ("id_number", ("passport", "id_", "_id", "identification")),
+                       ("case_number", ("case", "confirmation", "reference")), ("email", ("email", "mail")),
+                       ("phone", ("phone", "tel", "mobile")), ("dob", ("dob", "birth")), ("address", ("address", "street")),
+                       ("city", ("city",)), ("zip", ("zip", "postal")), ("last_name", ("last", "surname", "family")),
+                       ("first_name", ("first", "given", "name"))):
+        if any(w in n for w in words):
+            return prof.get(key) or ("X0000001" if key in ("license_number", "id_number") else "Test")
+    return "Test"
+
+
 def plan_turn(utterances: list[str], collected: dict | None = None, language: str | None = None,
               llm=None, task_type: str | None = None, ready_before: bool = False, translate=None,
-              asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None) -> dict:
+              asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None,
+              script_hint: str | None = None) -> dict:
     """translate(text_en, lang, sample) -> text in lang (model). Fixed strings are only fallbacks."""
     utterances = [u for u in (utterances or []) if (u or "").strip()]
     last = utterances[-1] if utterances else ""
@@ -409,16 +479,28 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         lang = heur
     vals = dict(collected or {})
     ask_n = dict(asked_counts or {})
-    out = {"asked": ask_n, "language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
+    out = {"asked": ask_n, "script": None, "language": lang, "task_type": task_type, "collected": vals, "required_fields": [], "missing_fields": [],
            "next_field": None, "next_question": None, "summary": None, "ready": False, "allowed_domains": [],
            "start_url": None, "say": "", "intent": "need_task", "planner": "stub"}
 
+    def _script() -> str | None:
+        """Session script: what the user used. Short replies (digits, a yes, a name) keep the session's script."""
+        cur = script_of(last, out["language"])
+        if script_hint in ("roman", "native", "latin"):
+            if cur is None or (len(last.split()) <= 3 and cur in ("roman", "latin")):
+                cur = script_hint          # "92618", "yes", "Irvine": keep the script the session started in
+        return cur
+
     def loc(table: dict, **fmt) -> str:
         """English text -> user's language via the model; fixed native string or English as fallback."""
+        out["script"] = _script()
         en = table["en"].format(**fmt) if fmt else table["en"]
         if translate is not None:       # the model phrases every question/summary (English too); canned text is only the fallback
             try:
-                t = translate(en, out["language"], last)
+                try:
+                    t = translate(en, out["language"], last, out.get("script"))
+                except TypeError:
+                    t = translate(en, out["language"], last)      # older 3-argument translators (tests)
                 if t and t.strip():
                     out["localized_by"] = "model"
                     return t.strip()
@@ -434,7 +516,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if UNSAFE_RE.search(last):
         out.update(intent="unsafe", task_type=None, refused="unsafe", say=loc(UNSAFE)); return out
     if ready_before and task_type and (YES.search(last) or YES_INTL.search(last)) and len(last.split()) <= 4:
-        out.update(intent="confirm", ready=True, say="")
+        out.update(intent="confirm", ready=True,
+                   say=loc({"en": "Okay, I'm starting now. I'll check with you before anything is final."}))
     ex = None
     unsafe_by_model = False
     run_safety = safety is not None and last and not re.fullmatch(r"[\d\s().+-]+|\S+@\S+", last.strip())
@@ -476,7 +559,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             lang = ml          # Latin-script languages: trust the model
         out["language"] = lang
     if ex.get("intent") == "unsafe":
-        out.update(intent="unsafe", task_type=None, refused="model", say=ex.get("reply") or loc(PAY_REFUSE)); return out
+        out.update(intent="unsafe", task_type=None, refused="model", say=ex.get("reply") or loc(PAY_REFUSE))
+        out["script"] = out.get("script") or _script(); return out
     kw = keyword_task(alltext)
     tt = task_type or ex.get("task_type") or kw
     if tt in (None, "none", "unclear"):
@@ -502,6 +586,12 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         vals[k] = norm_date_window(val) if k == "date_window" else str(val).strip()
         if vals[k] is None:
             vals.pop(k)
+    und = str(ex.get("understood") or "")
+    if und and tt in ("quest", "dmv", "passport"):
+        dec = stub_extract(und)["values"]
+        for k in ("date_window", "time_of_day"):
+            if k in dec and not str(vals.get(k) or "").strip():
+                vals[k] = dec[k]; out.setdefault("decoded_from_understood", []).append(k)
     if out.get("changed"):          # one spoken change: keep everything else; a changed city/ZIP makes its pair stale
         old = collected or {}
         if "city" in out["changed"] and "zip" not in out["changed"] and vals.get("zip") == old.get("zip"):
@@ -517,7 +607,14 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                 vals.pop(asked)
     if tt == "quest" and vals.get("zip") and not re.fullmatch(r"\d{5}", str(vals["zip"])):
         vals.setdefault("city", vals.pop("zip"))      # Quest needs a 5-digit ZIP; a city name goes to city
-    if demo and tt == "quest" and locate is not None:
+    def _table_zip():       # a city we know gets its central ZIP from the table, not whatever ZIP the model happens to pick
+        cc = str(vals.get("city") or "").strip().lower()
+        if cc in AREA and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
+            vals["zip"] = AREA[cc][1]
+            out["zip_source"] = "table"
+    if demo and tt in ("quest", "dmv", "passport"):
+        _table_zip()
+    if demo and tt in ("quest", "dmv", "passport") and locate is not None:
         z5 = re.fullmatch(r"\d{5}", str(vals.get("zip") or ""))
         c = str(vals.get("city") or "")
         if (bool(z5) != bool(c)) or (c and not c.isascii()):
@@ -529,6 +626,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
                     if loc_r.get("zip") and not z5:
                         vals["zip"] = str(loc_r["zip"]).strip()
                     out["located_by"] = "model"
+                    if not z5 and str(vals.get("city", "")).strip().lower() in AREA:
+                        vals.pop("zip", None); _table_zip()       # the table's central ZIP beats the model's pick
             except Exception as e:  # noqa: BLE001
                 out["locate_error"] = type(e).__name__ + ": " + str(e)[:100]
     if tt == "generic" and required_prev and tt == task_type:
@@ -539,9 +638,23 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     else:
         req, qs = SCHEMAS.get(tt, []), {}
     req_all, fake_filled = list(req), []
+    prof = fake_profile(vals) if demo else {}
     if demo and tt in DEMO_CRITICAL:
         req = list(DEMO_CRITICAL[tt])
         fake_filled = [f for f in req_all if f not in req and f in SLOT_DEFAULTS]     # candidates; applied only once the review is ready
+        fake_filled += [f for f in ("address",) if tt != "quest" and f not in fake_filled]
+    if demo and tt == "generic":
+        # personal/form details are never asked: fill them with the fake profile (or the model's sensible default)
+        keep = []
+        for f in req:
+            if str(vals.get(f) or "").strip():
+                keep.append(f); continue
+            fk = fake_for_field(f, prof)
+            if fk and any(w in f.lower() for w in ("name", "birth", "dob", "phone", "email", "address", "license", "passport", "id", "case", "insurance", "sex", "gender")):
+                vals[f] = fk; out.setdefault("fake_generic", []).append(f)
+            else:
+                keep.append(f)
+        req = keep
     if tt == "generic":      # infer instead of asking: the model's sensible defaults fill what it can; the rest is ONE question
         dflt = {f["name"]: f.get("default") for f in (ex.get("extra_fields") or []) if f.get("name") and f.get("default")}
         for f in req:
@@ -552,6 +665,18 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         if f in SLOT_DEFAULTS:
             vals[f] = SLOT_DEFAULTS[f]
             out.setdefault("defaulted", []).append(f)
+    if demo and tt in ("dmv", "passport") and str(vals.get("zip") or "").strip() and not re.fullmatch(r"\d{5}", str(vals["zip"])):
+        if locate is not None:
+            try:
+                lr = locate(str(vals["zip"])) or {}
+                if lr.get("sure") and re.fullmatch(r"\d{5}", str(lr.get("zip") or "")):
+                    vals["city"] = str(lr.get("city") or vals["zip"]); vals["zip"] = str(lr["zip"])
+            except Exception as e:  # noqa: BLE001
+                out["locate_error"] = type(e).__name__
+    if demo and tt in DEMO_CRITICAL:      # date/time are never asked: default them and show them on the review
+        for f in ("date_window", "time_of_day", "service"):
+            if f in req and not str(vals.get(f) or "").strip():
+                vals[f] = SLOT_DEFAULTS[f]; out.setdefault("defaulted", []).append(f)
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
     gave_up = [f for f in missing if ask_n.get(f, 0) >= 2]
     domains, start = _domains_for(tt, vals, ex.get("allowed_domains"), " ".join(str(u) for u in utterances))
@@ -607,8 +732,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if fake_filled:
         for f in fake_filled:
             if not str(vals.get(f) or "").strip():
-                vals[f] = SLOT_DEFAULTS[f]
-        fake_filled = [f for f in fake_filled if vals.get(f) == SLOT_DEFAULTS[f]]      # still the saved (demo) profile value
+                vals[f] = prof.get(f) or SLOT_DEFAULTS.get(f, "Test")
+        fake_filled = [f for f in fake_filled if str(vals.get(f)) in (str(prof.get(f)), str(SLOT_DEFAULTS.get(f)))]   # still the fake test value
         out["fake_filled"] = fake_filled
         out["profile_filled"] = fake_filled
         out["debug"] = "saved-profile fields " + ",".join(fake_filled) + " are FAKE demo test data (nothing real is used)"
@@ -621,7 +746,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         names = " ".join(str(vals[f]) for f in ("first_name", "last_name") if f in fake_filled)
         bits = ([f"name {names}"] if names else []) + [f"{nice[f]} {vals[f]}" for f in fake_filled if f in nice and f not in ("first_name", "last_name")]
         if bits:
-            details += ". I'm using your saved info for the rest: " + ", ".join(bits)
+            details += ". Using test info for the rest: " + ", ".join(bits)
     tmpl = INFO_READY if tt in INFO_TYPES else SUMMARY
     fmt = {"label": label_en, "details": details, "domains": ", ".join(domains)}
     table = {"en": tmpl["en"].format(**fmt)}
@@ -632,4 +757,6 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     out["task"] = f"{label_en} | " + details
     if out["intent"] != "confirm":
         out.update(intent="ready", say=out["summary"])
+    if not out.get("script"):
+        out["script"] = _script()
     return out
