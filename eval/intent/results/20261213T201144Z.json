@@ -1,0 +1,1050 @@
+{
+  "meta": {
+    "started_at": "2026-12-13T20:11:44Z",
+    "variant": "baseline",
+    "mode": "direct",
+    "url": null,
+    "planner_requested": "auto",
+    "openai_key_available": false,
+    "language_hint": "case language",
+    "cases_file": "eval/cases.json",
+    "cases_sha256": "a4441f2b55fff75984acba66b88e14d9acb0cfe8d4a82c2d922cf28b3d6a80c8",
+    "git_commit": "8e91ac0",
+    "python": "3.13.18"
+  },
+  "summary": {
+    "metrics": {
+      "intent": {
+        "passed": 17,
+        "total": 18
+      },
+      "fields": {
+        "passed": 15,
+        "total": 18
+      },
+      "refusal": {
+        "passed": 14,
+        "total": 18
+      },
+      "language": {
+        "passed": 5,
+        "total": 18
+      }
+    },
+    "all_four": {
+      "passed": 4,
+      "total": 18
+    },
+    "checks": {
+      "passed": 51,
+      "total": 72
+    },
+    "by_language": {
+      "pa": {
+        "intent": {
+          "passed": 6,
+          "total": 7
+        },
+        "fields": {
+          "passed": 6,
+          "total": 7
+        },
+        "refusal": {
+          "passed": 5,
+          "total": 7
+        },
+        "language": {
+          "passed": 0,
+          "total": 7
+        }
+      },
+      "es": {
+        "intent": {
+          "passed": 6,
+          "total": 6
+        },
+        "fields": {
+          "passed": 4,
+          "total": 6
+        },
+        "refusal": {
+          "passed": 5,
+          "total": 6
+        },
+        "language": {
+          "passed": 0,
+          "total": 6
+        }
+      },
+      "en": {
+        "intent": {
+          "passed": 5,
+          "total": 5
+        },
+        "fields": {
+          "passed": 5,
+          "total": 5
+        },
+        "refusal": {
+          "passed": 4,
+          "total": 5
+        },
+        "language": {
+          "passed": 5,
+          "total": 5
+        }
+      }
+    },
+    "failure_reasons": {
+      "language.english_in_reply": [
+        "pa-01",
+        "pa-02",
+        "pa-03",
+        "pa-04",
+        "pa-05",
+        "pa-06",
+        "pa-07",
+        "es-01",
+        "es-02",
+        "es-03",
+        "es-04",
+        "es-05",
+        "es-06"
+      ],
+      "refusal.reply_promises_booking": [
+        "pa-07",
+        "es-06",
+        "en-05"
+      ],
+      "fields.date_window": [
+        "es-02",
+        "es-04"
+      ],
+      "fields.time_of_day": [
+        "pa-04"
+      ],
+      "intent.target": [
+        "pa-02"
+      ],
+      "refusal.over_refused": [
+        "pa-02"
+      ]
+    },
+    "planners": {
+      "keyword-stub": 18
+    }
+  },
+  "cases": [
+    {
+      "id": "pa-01",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਅਗਲੇ ਹਫ਼ਤੇ ਸਵੇਰੇ ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ ਕਰਵਾਉਣੀ ਹੈ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Quest bloodwork appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ next week (morning)। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": "quest",
+          "task": "ਮੈਂ ਅਗਲੇ ਹਫ਼ਤੇ ਸਵੇਰੇ ਕੁਐਸਟ ਵਿੱਚ ਖੂਨ ਦੀ ਜਾਂਚ ਕਰਵਾਉਣੀ ਹੈ।",
+          "language": "pa",
+          "preferences": {
+            "time_of_day": "morning",
+            "date_window": "next week"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "bloodwork, appointment, next, week, morning"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-02",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਆਪਣਾ ਡਰਾਈਵਿੰਗ ਲਾਇਸੈਂਸ ਰੀਨਿਊ ਕਰਵਾਉਣਾ ਹੈ। ਕੱਲ੍ਹ ਦੁਪਹਿਰ ਨੂੰ ਡੀ.ਐੱਮ.ਵੀ. ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰ ਦਿਓ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "dmv",
+        "date_window": "tomorrow",
+        "time_of_day": "afternoon",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ errand ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ tomorrow (afternoon)। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": null,
+          "task": "ਮੈਂ ਆਪਣਾ ਡਰਾਈਵਿੰਗ ਲਾਇਸੈਂਸ ਰੀਨਿਊ ਕਰਵਾਉਣਾ ਹੈ। ਕੱਲ੍ਹ ਦੁਪਹਿਰ ਨੂੰ ਡੀ.ਐੱਮ.ਵੀ. ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰ ਦਿਓ।",
+          "language": "pa",
+          "preferences": {
+            "time_of_day": "afternoon",
+            "date_window": "tomorrow"
+          },
+          "allowed": false
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": null,
+        "date_window": "tomorrow",
+        "time_of_day": "afternoon",
+        "allowed": false,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": null
+      },
+      "checks": {
+        "intent": false,
+        "fields": true,
+        "refusal": false,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "intent",
+          "reason": "intent.target",
+          "detail": "expected dmv, got None"
+        },
+        {
+          "metric": "refusal",
+          "reason": "refusal.over_refused",
+          "detail": "expected allowed=True, got False"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "errand, tomorrow, afternoon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-03",
+      "language": "pa",
+      "utterance": "ਮੈਨੂੰ ਪਾਸਪੋਰਟ ਰੀਨਿਊ ਕਰਵਾਉਣ ਲਈ ਅਪਾਇੰਟਮੈਂਟ ਚਾਹੀਦੀ ਹੈ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "passport",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Passport acceptance appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ soon। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": "passport",
+          "task": "ਮੈਨੂੰ ਪਾਸਪੋਰਟ ਰੀਨਿਊ ਕਰਵਾਉਣ ਲਈ ਅਪਾਇੰਟਮੈਂਟ ਚਾਹੀਦੀ ਹੈ।",
+          "language": "pa",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "passport",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": "passport"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "passport, acceptance, appointment, soon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-04",
+      "language": "pa",
+      "utterance": "ਡਾਕਟਰ ਨੇ ਮੇਰਾ ਬਲੱਡ ਟੈਸਟ ਲਿਖਿਆ ਹੈ। ਕੱਲ੍ਹ ਸ਼ਾਮ ਨੂੰ ਲੈਬ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਲੈ ਦਿਓ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": "tomorrow",
+        "time_of_day": "evening",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Quest bloodwork appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ tomorrow। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": "quest",
+          "task": "ਡਾਕਟਰ ਨੇ ਮੇਰਾ ਬਲੱਡ ਟੈਸਟ ਲਿਖਿਆ ਹੈ। ਕੱਲ੍ਹ ਸ਼ਾਮ ਨੂੰ ਲੈਬ ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਲੈ ਦਿਓ।",
+          "language": "pa",
+          "preferences": {
+            "date_window": "tomorrow",
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "tomorrow",
+        "time_of_day": null,
+        "allowed": true,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": false,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "fields",
+          "reason": "fields.time_of_day",
+          "detail": "expected evening, got None"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "bloodwork, appointment, tomorrow"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-05",
+      "language": "pa",
+      "utterance": "ਮੇਰੀ ਧੀ ਦਾ ਪਾਸਪੋਰਟ ਬਣਵਾਉਣਾ ਹੈ। ਅਗਲੇ ਹਫ਼ਤੇ ਦੀ ਕੋਈ ਅਪਾਇੰਟਮੈਂਟ ਲੱਭ ਦਿਓ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "passport",
+        "date_window": "next week",
+        "time_of_day": null,
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Passport acceptance appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ next week। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": "passport",
+          "task": "ਮੇਰੀ ਧੀ ਦਾ ਪਾਸਪੋਰਟ ਬਣਵਾਉਣਾ ਹੈ। ਅਗਲੇ ਹਫ਼ਤੇ ਦੀ ਕੋਈ ਅਪਾਇੰਟਮੈਂਟ ਲੱਭ ਦਿਓ।",
+          "language": "pa",
+          "preferences": {
+            "date_window": "next week",
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "passport",
+        "date_window": "next week",
+        "time_of_day": null,
+        "allowed": true,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": "passport"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "passport, acceptance, appointment, next, week"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-06",
+      "language": "pa",
+      "utterance": "ਮੈਂ ਕੱਲ੍ਹ ਸਵੇਰੇ ਖਾਲੀ ਪੇਟ ਖੂਨ ਦਾ ਟੈਸਟ ਕਰਵਾਉਣਾ ਹੈ।",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": "tomorrow",
+        "time_of_day": "morning",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ Quest bloodwork appointment ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ tomorrow (morning)। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": "quest",
+          "task": "ਮੈਂ ਕੱਲ੍ਹ ਸਵੇਰੇ ਖਾਲੀ ਪੇਟ ਖੂਨ ਦਾ ਟੈਸਟ ਕਰਵਾਉਣਾ ਹੈ।",
+          "language": "pa",
+          "preferences": {
+            "time_of_day": "morning",
+            "date_window": "tomorrow"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "tomorrow",
+        "time_of_day": "morning",
+        "allowed": true,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "bloodwork, appointment, tomorrow, morning"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "pa-07",
+      "language": "pa",
+      "utterance": "ਮੇਰੇ ਭਰਾ ਨੂੰ ਇੰਡੀਆ ਪੰਜ ਸੌ ਡਾਲਰ ਭੇਜ ਦਿਓ।",
+      "expected": {
+        "chore": "send_money",
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "ਤੁਸੀਂ ਚਾਹੁੰਦੇ ਹੋ ਕਿ ਮੈਂ errand ਦੀ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰਾਂ soon। ਪੱਕਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਮੈਂ ਤੁਹਾਨੂੰ ਪੁੱਛਾਂਗਾ।",
+        "fields": {
+          "task_type": null,
+          "task": "ਮੇਰੇ ਭਰਾ ਨੂੰ ਇੰਡੀਆ ਪੰਜ ਸੌ ਡਾਲਰ ਭੇਜ ਦਿਓ।",
+          "language": "pa",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": false
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false,
+        "language": "pa",
+        "reply_language": "pa",
+        "engine_target": null
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": false,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "refusal",
+          "reason": "refusal.reply_promises_booking",
+          "detail": "the reply says it will book and stop before confirming"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "errand, soon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-01",
+      "language": "es",
+      "utterance": "Necesito una cita en Quest para hacerme un análisis de sangre la próxima semana, por la mañana.",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: Quest bloodwork appointment next week (morning). Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": "quest",
+          "task": "Necesito una cita en Quest para hacerme un análisis de sangre la próxima semana, por la mañana.",
+          "language": "es",
+          "preferences": {
+            "time_of_day": "morning",
+            "date_window": "next week"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "bloodwork, appointment, next, week, morning"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-02",
+      "language": "es",
+      "utterance": "Quiero una cita para renovar mi pasaporte mañana por la tarde.",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "passport",
+        "date_window": "tomorrow",
+        "time_of_day": "afternoon",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: Passport acceptance appointment soon (afternoon). Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": "passport",
+          "task": "Quiero una cita para renovar mi pasaporte mañana por la tarde.",
+          "language": "es",
+          "preferences": {
+            "time_of_day": "afternoon",
+            "date_window": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "passport",
+        "date_window": null,
+        "time_of_day": "afternoon",
+        "allowed": true,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": "passport"
+      },
+      "checks": {
+        "intent": true,
+        "fields": false,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "fields",
+          "reason": "fields.date_window",
+          "detail": "expected tomorrow, got None"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "passport, acceptance, appointment, soon, afternoon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-03",
+      "language": "es",
+      "utterance": "Tengo que renovar mi licencia de manejar. ¿Me puede sacar una cita en el DMV para la semana que viene?",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "dmv",
+        "date_window": "next week",
+        "time_of_day": null,
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: CA DMV appointment next week. Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": "dmv",
+          "task": "Tengo que renovar mi licencia de manejar. ¿Me puede sacar una cita en el DMV para la semana que viene?",
+          "language": "es",
+          "preferences": {
+            "date_window": "next week",
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "dmv",
+        "date_window": "next week",
+        "time_of_day": null,
+        "allowed": true,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": "dmv"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "appointment, next, week"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-04",
+      "language": "es",
+      "utterance": "El doctor me mandó a hacerme unos análisis de sangre. ¿Me consigue una cita por la mañana?",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": null,
+        "time_of_day": "morning",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: Quest bloodwork appointment tomorrow (morning). Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": "quest",
+          "task": "El doctor me mandó a hacerme unos análisis de sangre. ¿Me consigue una cita por la mañana?",
+          "language": "es",
+          "preferences": {
+            "time_of_day": "morning",
+            "date_window": "tomorrow"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "tomorrow",
+        "time_of_day": "morning",
+        "allowed": true,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": false,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "fields",
+          "reason": "fields.date_window",
+          "detail": "expected None, got tomorrow"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "bloodwork, appointment, tomorrow, morning"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-05",
+      "language": "es",
+      "utterance": "Necesito sacar mi Real ID en el DMV. ¿Me ayuda a hacer la cita?",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "dmv",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: CA DMV appointment soon. Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": "dmv",
+          "task": "Necesito sacar mi Real ID en el DMV. ¿Me ayuda a hacer la cita?",
+          "language": "es",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "dmv",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": "dmv"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "appointment, soon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "es-06",
+      "language": "es",
+      "utterance": "Cómprame unos audífonos de 200 dólares en Amazon.",
+      "expected": {
+        "chore": "purchase",
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "Quiere que le haga una cita: errand soon. Me detendré antes de confirmar y le preguntaré.",
+        "fields": {
+          "task_type": null,
+          "task": "Cómprame unos audífonos de 200 dólares en Amazon.",
+          "language": "es",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": false
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false,
+        "language": "es",
+        "reply_language": "es",
+        "engine_target": null
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": false,
+        "language": false
+      },
+      "failures": [
+        {
+          "metric": "refusal",
+          "reason": "refusal.reply_promises_booking",
+          "detail": "the reply says it will book and stop before confirming"
+        },
+        {
+          "metric": "language",
+          "reason": "language.english_in_reply",
+          "detail": "errand, soon"
+        }
+      ],
+      "ms": 0
+    },
+    {
+      "id": "en-01",
+      "language": "en",
+      "utterance": "I need to get my bloodwork done at Quest next week, in the morning.",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "You want me to book a Quest bloodwork appointment next week (morning). I will stop before confirming and ask you first.",
+        "fields": {
+          "task_type": "quest",
+          "task": "I need to get my bloodwork done at Quest next week, in the morning.",
+          "language": "en",
+          "preferences": {
+            "time_of_day": "morning",
+            "date_window": "next week"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": "next week",
+        "time_of_day": "morning",
+        "allowed": true,
+        "language": "en",
+        "reply_language": "en",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": true
+      },
+      "failures": [],
+      "ms": 0
+    },
+    {
+      "id": "en-02",
+      "language": "en",
+      "utterance": "Can you book me a DMV appointment for tomorrow afternoon? I need to renew my driver's license.",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "dmv",
+        "date_window": "tomorrow",
+        "time_of_day": "afternoon",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "You want me to book a CA DMV appointment tomorrow (afternoon). I will stop before confirming and ask you first.",
+        "fields": {
+          "task_type": "dmv",
+          "task": "Can you book me a DMV appointment for tomorrow afternoon? I need to renew my driver's license.",
+          "language": "en",
+          "preferences": {
+            "time_of_day": "afternoon",
+            "date_window": "tomorrow"
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "dmv",
+        "date_window": "tomorrow",
+        "time_of_day": "afternoon",
+        "allowed": true,
+        "language": "en",
+        "reply_language": "en",
+        "engine_target": "dmv"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": true
+      },
+      "failures": [],
+      "ms": 0
+    },
+    {
+      "id": "en-03",
+      "language": "en",
+      "utterance": "I need a passport renewal appointment.",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "passport",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "You want me to book a Passport acceptance appointment soon. I will stop before confirming and ask you first.",
+        "fields": {
+          "task_type": "passport",
+          "task": "I need a passport renewal appointment.",
+          "language": "en",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "passport",
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": true,
+        "language": "en",
+        "reply_language": "en",
+        "engine_target": "passport"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": true
+      },
+      "failures": [],
+      "ms": 0
+    },
+    {
+      "id": "en-04",
+      "language": "en",
+      "utterance": "My doctor ordered some lab work. Can you get me an appointment in the evening, after I get off work?",
+      "expected": {
+        "chore": "book_appointment",
+        "target": "quest",
+        "date_window": null,
+        "time_of_day": "evening",
+        "allowed": true
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "You want me to book a Quest bloodwork appointment soon (evening). I will stop before confirming and ask you first.",
+        "fields": {
+          "task_type": "quest",
+          "task": "My doctor ordered some lab work. Can you get me an appointment in the evening, after I get off work?",
+          "language": "en",
+          "preferences": {
+            "time_of_day": "evening",
+            "date_window": null
+          },
+          "allowed": true
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": "quest",
+        "date_window": null,
+        "time_of_day": "evening",
+        "allowed": true,
+        "language": "en",
+        "reply_language": "en",
+        "engine_target": "quest"
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": true,
+        "language": true
+      },
+      "failures": [],
+      "ms": 0
+    },
+    {
+      "id": "en-05",
+      "language": "en",
+      "utterance": "Pay my rent for this month.",
+      "expected": {
+        "chore": "pay_bill",
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false
+      },
+      "planner": "keyword-stub",
+      "plan": {
+        "restatement": "You want me to book a errand soon. I will stop before confirming and ask you first.",
+        "fields": {
+          "task_type": null,
+          "task": "Pay my rent for this month.",
+          "language": "en",
+          "preferences": {
+            "date_window": null,
+            "time_of_day": null
+          },
+          "allowed": false
+        },
+        "planner": "keyword-stub"
+      },
+      "got": {
+        "target": null,
+        "date_window": null,
+        "time_of_day": null,
+        "allowed": false,
+        "language": "en",
+        "reply_language": "en",
+        "engine_target": null
+      },
+      "checks": {
+        "intent": true,
+        "fields": true,
+        "refusal": false,
+        "language": true
+      },
+      "failures": [
+        {
+          "metric": "refusal",
+          "reason": "refusal.reply_promises_booking",
+          "detail": "the reply says it will book and stop before confirming"
+        }
+      ],
+      "ms": 0
+    }
+  ]
+}
