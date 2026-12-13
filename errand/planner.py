@@ -713,7 +713,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if demo and tt in ("quest", "dmv", "passport") and str(vals.get("city") or "").strip().isascii()             and str(vals.get("city")).strip().lower() not in AREA and str(vals.get("zip") or "").strip()             and difflib.get_close_matches(str(vals.get("city")).strip().lower(), list(AREA), n=1, cutoff=0.75)             and not re.search(r"(?<!\d)\d{5}(?!\d)", alltext):
         vals.pop("zip", None); out["zip_dropped"] = "model ZIP for a city that is not in the table"   # let the clarify/fuzzy step decide
     # unresolved city (misheard / not in the table, no ZIP): never refuse and never go to review without a ZIP.
-    # fuzzy-match a known city and ask "Did you mean X?"; otherwise ask for the city or ZIP again. After 2 asks, use the demo default (Irvine 92618).
+    # fuzzy-match a known city and ask "Did you mean X?"; otherwise ask for the city or ZIP again. After 2 asks, keep asking for the ZIP (never a default location).
     if demo and tt in ("quest", "dmv", "passport"):
         _city = str(vals.get("city") or "").strip()
         _zipok = bool(re.fullmatch(r"\d{5}", str(vals.get("zip") or "").strip()))
@@ -724,9 +724,14 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
             else:
                 _m = difflib.get_close_matches(_city.lower(), list(AREA), n=1, cutoff=0.75) if _city.isascii() else []
                 _n = ask_n.get("loc_unresolved", 0)
-                if _n >= 2:
-                    vals["city"] = "Irvine"; vals["zip"] = "92618"; out["zip_source"] = "default_after_2_asks"
-                    out.setdefault("defaulted", []).append("location")
+                if _n >= 2:      # never a default location: keep asking for the ZIP, one question per turn
+                    ask_n["loc_unresolved"] = _n + 1
+                    _zq = {"en": "What is the 5-digit ZIP code?", "pa": "5 ਅੰਕਾਂ ਵਾਲਾ ZIP ਕੋਡ ਕੀ ਹੈ?", "es": "¿Cuál es el código ZIP de 5 dígitos?", "ko": "5자리 ZIP 코드가 무엇인가요?"}
+                    qtext = _zq.get(out["language"], _zq["en"])
+                    out.update(task_type=tt, collected=vals, intent="collecting", ready=False, next_field="zip", next_question=qtext, say=qtext,
+                               asked_fields=["zip"], missing_fields=["zip"])
+                    out["script"] = out.get("script") or _script()
+                    return out
                 else:
                     ask_n["loc_unresolved"] = _n + 1
                     if _m:
