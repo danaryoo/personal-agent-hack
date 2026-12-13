@@ -1,12 +1,13 @@
 # Run 1 vs Run 2: Quest bloodwork booking (stops at Review and confirm)
 
-Generated 2026-12-13 11:41:03 PST - data: **live Notte runs**
+Generated 2026-12-13 11:53:59 PST - data: **live Notte runs**
 
 - **Run 1**: engine errand/quest.py, no learned playbook (v0 first-pass flow, fixed sleeps)
 - **Run 2**: learning/replay.py with playbooks/quest.json (quest-v1)
 
 | Case | Run | Success | Verified | Steps | Notte actions | Time (s) | Retries | Failed steps | Slot | Trace |
 |---|---|---|---|---|---|---|---|---|---|---|
+| C1 | cold | no | no | 44 | 40 | 184.5 | 4 | 13 |   | [trace](https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e8c100726bad2d2cb4afa6007ed487e7) |
 | C1 | run1 | yes | yes | 32 | 26 | 45.4 | 0 | 0 | 2026-12-14 9:30 AM | [trace](https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=1a0513ed8c7f3ca5760b4843df497d3a) |
 | C1 | run2 | yes | yes | 31 | 25 | 38.2 | 0 | 0 | 2026-12-14 9:10 AM | [trace](https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e26857d173268c60b9902413160cb309) |
 | C2 | run1 | yes | yes | 32 | 26 | 46.7 | 0 | 0 | 2026-12-14 12:50 PM | [trace](https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=bde8a5883988675d28aa0bc1f8a5db23) |

@@ -33,6 +33,13 @@ def _clean(o):
     return o
 
 
+def _meets(r) -> bool:
+    from learning.cold import meets_request
+    if r.get("status") != "review_ready" and not (r.get("review_details") or {}).get("date"):
+        return False
+    return bool(meets_request(r.get("review_details") or {}, r.get("preferences") or {})["meets_request"])
+
+
 def _summ(case, label, r) -> dict:
     m = r.get("metrics") or {}
     mins = (m.get("est_cost") or {}).get("notte_session_min") or round((m.get("total_ms") or 0) / 60000, 2)
@@ -43,6 +50,8 @@ def _summ(case, label, r) -> dict:
             "notte_action_count": m.get("notte_action_count"), "total_ms": m.get("total_ms"),
             "retries": m.get("retries"), "failed_steps": m.get("failed_steps"),
             "policy_blocked": (r.get("policy") or {}).get("blocked"),
+            "llm_calls": m.get("llm_calls", 0), "ended": m.get("ended"), "flow": r.get("flow"),
+            "meets_request": _meets(r),
             "est_usd_session": round(mins / 60 * NOTTE_SESSION_USD_PER_HR, 5),
             "notte_session_id": m.get("notte_session_id"), "notte_replay_url": m.get("notte_replay_url"),
             "trace_url": (r.get("trace") or {}).get("url"), "error": r.get("error")}
@@ -51,14 +60,17 @@ def _summ(case, label, r) -> dict:
 def run_case(case, label, stub=False):
     from learning import tracing, replay
     from errand import engine
-    if label == "run1":
+    if label == "cold":
+        from learning import cold
+        runner, pb = cold.run_errand_cold, None
+    elif label == "run1":
         runner, pb = engine.run_errand, None
     else:
         runner, pb = replay.run_errand, replay.load_playbook()
         if stub:
             runner = engine.run_errand
     r = tracing.traced_run_errand(case["task"], {}, case["language"], pb, stub=stub, runner=runner,
-                                  label=("run1-no-playbook" if label == "run1" else "run2-playbook") + "-" + case["id"])
+                                  label={"cold": "cold-agent", "run1": "scripted-no-playbook", "run2": "learned-playbook"}.get(label, label) + "-" + case["id"])
     r["_stub"] = stub
     os.makedirs(RUN_DIR, exist_ok=True)
     s = _summ(case, label, r)

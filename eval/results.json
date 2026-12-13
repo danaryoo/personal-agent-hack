@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-13 11:41:03 PST",
+ "generated_at": "2026-12-13 11:53:59 PST",
  "data": "live Notte runs",
  "definition": {
   "run1": "engine errand/quest.py, no learned playbook (v0 first-pass flow, fixed sleeps)",
@@ -26,6 +26,32 @@
   }
  ],
  "runs": [
+  {
+   "case": "C1",
+   "task": "Quest bloodwork appointment next week in the morning",
+   "run": "cold",
+   "run_id": "163c9e3d9a7b456db819243ec2fda861",
+   "stub": false,
+   "status": "failed",
+   "success": false,
+   "verified": false,
+   "chosen_slot": null,
+   "step_count": 44,
+   "notte_action_count": 40,
+   "total_ms": 184457,
+   "retries": 4,
+   "failed_steps": 13,
+   "policy_blocked": 2,
+   "llm_calls": 39,
+   "ended": "cap",
+   "flow": "cold-agent",
+   "meets_request": false,
+   "est_usd_session": 0.00051,
+   "notte_session_id": "b4bb86f8-22ed-4c0a-9514-5b4f720509ee",
+   "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/b4bb86f8-22ed-4c0a-9514-5b4f720509ee/replay.mp4?<presigned query removed>",
+   "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=e8c100726bad2d2cb4afa6007ed487e7",
+   "error": "cold agent ended=cap; reached_review=False; check={\"meets_request\": false}"
+  },
   {
    "case": "C1",
    "task": "Quest bloodwork appointment next week in the morning",

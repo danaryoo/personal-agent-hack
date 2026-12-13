@@ -1,0 +1,878 @@
+{
+ "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+ "task_type": "quest",
+ "flow": "cold-agent",
+ "preferences": {
+  "time_of_day": "morning",
+  "date_window": "next week"
+ },
+ "status": "failed",
+ "review_details": {},
+ "chosen_slot": null,
+ "verification": {
+  "verified": false,
+  "reached_review": false,
+  "check": {
+   "meets_request": false
+  },
+  "page_values": {
+   "header": "",
+   "date": "",
+   "time": "",
+   "location": "",
+   "address": ""
+  },
+  "ended": "cap"
+ },
+ "metrics": {
+  "notte_session_id": "aa1706b3-f5c3-4b36-9c4f-5885a23509ee",
+  "notte_viewer_url": "https://console.notte.cc/static/viewer?ws=wss://us-prod.notte.cc/sessions/aa1706b3-f5c3-4b36-9c4f-5885a23509ee/debug/recording?router_cdp=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJhYTE3MDZiMy1mNWMzLTRiMzYtOWM0Zi01ODg1YTIzNTA5ZWUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4wLjE5IiwicCI6ODEwMH0sImNhcCI6ImludGVyYWN0Iiwib3duIjp7InUiOiJkN2I3NWEyNy1kNDMzLTQwYWEtODkyOC1iYjRlMzllYmZkZDUiLCJvIjoiYmNhNzdkYzItMmMyOC00MjQ2LWEyODQtMDlhY2FhMjBkYWE2In0sImlhdCI6MTc5NzE5MTEzNSwiZXhwIjoxNzk3MTkxOTE1LCJqdGkiOiJBWHdGVlk5TV8wZmlYT3RYcWFxZEJRIn0.oIdblXTZfUG7pLThY5U9f_zkW18XHeeX808c0rNIeWOl6Iclto2H6iRdPiJowSmxewVGcrWZXwmMB29jXzhpAw%26router_recording=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJhYTE3MDZiMy1mNWMzLTRiMzYtOWM0Zi01ODg1YTIzNTA5ZWUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4wLjE5IiwicCI6ODEwMH0sImNhcCI6ImludGVyYWN0Iiwib3duIjp7InUiOiJkN2I3NWEyNy1kNDMzLTQwYWEtODkyOC1iYjRlMzllYmZkZDUiLCJvIjoiYmNhNzdkYzItMmMyOC00MjQ2LWEyODQtMDlhY2FhMjBkYWE2In0sImlhdCI6MTc5NzE5MTEzNSwiZXhwIjoxNzk3MTkxOTE1LCJqdGkiOiJObmJNRTlzU0JpSTFjLXNuVDZ3VTlnIn0.K7AoINJaIGl7NXmfkOOcbb35OWegZMZqV44bDlAF9d1dqC3MinTKot6vD_K28LamxdXQxowRNS3YxbqCS3qeAw%252Frecording%26router_actions=wss%253A%252F%252Fus-prod-cdp.notte.cc%252Fs%252FeyJhbGciOiJFZERTQSIsInR5cCI6Im5ydCIsImtpZCI6InByb2QtMjAyNi0xMCJ9.eyJ2IjoxLCJhdWQiOiJub3R0ZS1yb3V0ZXIiLCJzaWQiOiJhYTE3MDZiMy1mNWMzLTRiMzYtOWM0Zi01ODg1YTIzNTA5ZWUiLCJ0Z3QiOnsiayI6InJ1bnRpbWUiLCJoIjoiMTAuMC4wLjE5IiwicCI6ODEwMH0sImNhcCI6ImludGVyYWN0Iiwib3duIjp7InUiOiJkN2I3NWEyNy1kNDMzLTQwYWEtODkyOC1iYjRlMzllYmZkZDUiLCJvIjoiYmNhNzdkYzItMmMyOC00MjQ2LWEyODQtMDlhY2FhMjBkYWE2In0sImlhdCI6MTc5NzE5MTEzNSwiZXhwIjoxNzk3MTkxOTE1LCJqdGkiOiJRODdkb3h3clVQX2JuZEIxLU8zYkFRIn0.oaof2IyBuzVND1XKElF_WwwU_k3R1U3Z_ZIVSCvtyrpXbO34QUso8KgN-l0cOlUhRlsT8v_u2ZljnX5bM47_Cg%252Factions&jwt=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJvd25lcl91c2VyX2lkIjoiZDdiNzVhMjctZDQzMy00MGFhLTg5MjgtYmI0ZTM5ZWJmZGQ1Iiwic2lkIjoiYWExNzA2YjMtZjVjMy00YjM2LTljNGYtNTg4NWEyMzUwOWVlIiwic2x1ZyI6Im1hbGhpIiwicm9sZSI6ImFub24iLCJjYXAiOiJpbnRlcmFjdCIsImlhdCI6MTc5NzE5MTEzNiwiZXhwIjoxNzk3MTkxOTE1LCJvaWQiOiJiY2E3N2RjMi0yYzI4LTQyNDYtYTI4NC0wOWFjYWEyMGRhYTYifQ.U1BbIqXVW5eqdd5p21zuDG3Aqr_75un5vTAXwY7jzDY",
+  "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/aa1706b3-f5c3-4b36-9c4f-5885a23509ee/replay.mp4?<presigned query removed>",
+  "model": "gpt-4o",
+  "llm_calls": 39,
+  "llm_prompt_tokens": 71011,
+  "llm_completion_tokens": 1185,
+  "observes": 39,
+  "final_screenshot": "/Users/harry/Desktop/pah-learning/runs/5cbbfd78029f4255bd1d55d5d154fff5_final.png",
+  "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+  "total_ms": 95931,
+  "step_count": 44,
+  "notte_action_count": 40,
+  "retries": 18,
+  "failed_steps": 21,
+  "ended": "cap",
+  "action_cap": 40,
+  "time_cap_s": 300,
+  "sandbox": {
+   "runtime": "host"
+  },
+  "est_cost": {
+   "notte_session_min": 1.6,
+   "llm_calls": 39,
+   "usd": null,
+   "note": "set NOTTE_USD_PER_MIN / LLM_USD_PER_CALL for a USD estimate"
+  }
+ },
+ "error": "cold agent ended=cap; reached_review=False; check={\"meets_request\": false}",
+ "steps": [
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 1,
+   "action": "policy_task",
+   "target": "quest",
+   "ok": true,
+   "ms": 0,
+   "note": "POLICY CHECK: task allowlist",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "task_allowlist",
+    "detail": "quest",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 2,
+   "action": "policy_probe",
+   "target": "https://www.questhealth.com/ (paid test shop, not allowlisted)",
+   "ok": false,
+   "ms": 0,
+   "note": "POLICY CHECK (self-test, not a site event): domain_allowlist -> blocked",
+   "policy": {
+    "policy_decision": "blocked",
+    "rule": "domain_allowlist",
+    "detail": "www.questhealth.com not in ['questdiagnostics.com']",
+    "target": "https://www.questhealth.com/",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 3,
+   "action": "policy_probe",
+   "target": "Quest Mobile at-home collection add-on ($79)",
+   "ok": false,
+   "ms": 0,
+   "note": "POLICY CHECK (self-test, not a site event): spend_cap -> blocked",
+   "policy": {
+    "policy_decision": "blocked",
+    "rule": "spend_cap",
+    "detail": "priced option USD 79 > cap USD 0",
+    "amount": 79.0,
+    "cap": 0.0,
+    "target": "Quest Mobile at-home collection add-on ($79)",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 4,
+   "action": "goto",
+   "target": "https://appointment.questdiagnostics.com/as-home",
+   "ok": true,
+   "ms": 7224,
+   "note": "",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "https://appointment.questdiagnostics.com/as-home",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 417
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 5,
+   "action": "click",
+   "target": "B2 Reject Cookies <button></button>",
+   "ok": true,
+   "ms": 401,
+   "note": "Reject cookies to proceed without unnecessary tracking.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "B2 Reject Cookies <button></button>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 11513
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 6,
+   "action": "click",
+   "target": "L2 Schedule appointment <a tabindex=\"0\" role=\"link\"></a>",
+   "ok": true,
+   "ms": 3294,
+   "note": "I need to start scheduling an appointment by clicking the 'Schedule appointment' link.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "L2 Schedule appointment <a tabindex=\"0\" role=\"link\"></a>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 13688
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 7,
+   "action": "click",
+   "target": "B2 Continue as a guest <button aria_label=\"Continue as a guest\"></button>",
+   "ok": true,
+   "ms": 470,
+   "note": "I need to proceed as a guest to book the appointment.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "B2 Continue as a guest <button aria_label=\"Continue as a guest\"></button>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 19480
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 8,
+   "action": "fill",
+   "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input> = Test",
+   "ok": true,
+   "ms": 183,
+   "note": "Start filling in the patient's personal information.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 21622
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 9,
+   "action": "fill",
+   "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input> = Patient",
+   "ok": true,
+   "ms": 139,
+   "note": "Continue filling out the patient's last name.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 23399
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 10,
+   "action": "fill",
+   "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input> = 01/01/1990",
+   "ok": true,
+   "ms": 168,
+   "note": "I need to fill in the date of birth next.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 25700
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 11,
+   "action": "click",
+   "target": "M2 Male <label></label>",
+   "ok": true,
+   "ms": 353,
+   "note": "I need to select the patient's sex as male.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "M2 Male <label></label>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 27618
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 12,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 134,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 29561
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 13,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 129,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 31540
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 14,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 140,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 33534
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 15,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 195,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 35508
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 16,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 134,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 37502
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 17,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 159,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 39891
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 18,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 113,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 41800
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 19,
+   "action": "fill",
+   "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input> = Test",
+   "ok": true,
+   "ms": 215,
+   "note": "I need to fill in the first name field with the patient's information.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 43634
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 20,
+   "action": "fill",
+   "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input> = Patient",
+   "ok": true,
+   "ms": 195,
+   "note": "I need to fill in the last name field next.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 45462
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 21,
+   "action": "fill",
+   "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input> = 01/01/1990",
+   "ok": true,
+   "ms": 189,
+   "note": "I need to fill in the date of birth next.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 47407
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 22,
+   "action": "click",
+   "target": "M2 Male <label></label>",
+   "ok": true,
+   "ms": 353,
+   "note": "I need to select the patient's sex as male.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "M2 Male <label></label>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 49431
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 23,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 206,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 51560
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 24,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 161,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 53421
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 25,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 145,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 55247
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 26,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 119,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 57357
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 27,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 134,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 59273
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 28,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 121,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 61032
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 29,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 137,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 62816
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 30,
+   "action": "fill",
+   "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input> = Test",
+   "ok": true,
+   "ms": 140,
+   "note": "I need to fill in the first name field with the provided patient data.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 64822
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 31,
+   "action": "fill",
+   "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input> = Patient",
+   "ok": true,
+   "ms": 142,
+   "note": "I need to fill in the last name field next.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 66583
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 32,
+   "action": "fill",
+   "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input> = 01/01/1990",
+   "ok": true,
+   "ms": 138,
+   "note": "I need to fill in the date of birth for the patient.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 68431
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 33,
+   "action": "click",
+   "target": "M2 Male <label></label>",
+   "ok": true,
+   "ms": 357,
+   "note": "I need to select the patient's sex as male.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "M2 Male <label></label>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 70195
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 34,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 155,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 72352
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 35,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 130,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 74113
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 36,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 127,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 75893
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 37,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 146,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 77683
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 38,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 176,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 79548
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 39,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 129,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 81481
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 40,
+   "action": "fill",
+   "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan = 123 Test St",
+   "ok": false,
+   "ms": 156,
+   "note": "The element the selector matched cannot be filled: it is not an <input>, <textarea> or [contenteditable] element. Target an editable <input>, a <textarea> or a ",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I4 <mat-select tabindex=\"0\" role=\"combobox\" aria_label=\"Gender identity\" aria_expan",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 83316
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 41,
+   "action": "fill",
+   "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input> = Test",
+   "ok": true,
+   "ms": 142,
+   "note": "I need to fill in the first name field with the provided patient data.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I1 First Name <input type=\"text\" placeholder=\"\" aria_label=\"First Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 85139
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 42,
+   "action": "fill",
+   "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input> = Patient",
+   "ok": true,
+   "ms": 162,
+   "note": "I need to fill in the last name field next.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I2 Last Name <input type=\"text\" placeholder=\"\" aria_label=\"Last Name\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 87032
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 43,
+   "action": "fill",
+   "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input> = 01/01/1990",
+   "ok": true,
+   "ms": 237,
+   "note": "I need to fill in the date of birth for the patient.",
+   "policy": {
+    "policy_decision": "allowed",
+    "rule": "ok",
+    "detail": "",
+    "target": "I3 Date Of Birth <input type=\"tel\" aria_label=\"Date Of Birth\"></input>",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 88934
+   }
+  },
+  {
+   "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+   "i": 44,
+   "action": "verify",
+   "target": "final screen read-back vs request",
+   "ok": false,
+   "ms": 0,
+   "note": "reached_review=False ended=cap {\"meets_request\": false}",
+   "policy": null
+  }
+ ],
+ "policy": {
+  "limits": {
+   "task_allowlist": [
+    "dmv",
+    "passport",
+    "quest"
+   ],
+   "domains": [
+    "questdiagnostics.com"
+   ],
+   "max_actions": 40,
+   "timeout_s": 300,
+   "spend_cap_usd": 0.0,
+   "llm_call_budget": 45
+  },
+  "decisions": [
+   {
+    "policy_decision": "allowed",
+    "rule": "task_allowlist",
+    "detail": "quest",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   },
+   {
+    "policy_decision": "blocked",
+    "rule": "domain_allowlist",
+    "detail": "www.questhealth.com not in ['questdiagnostics.com']",
+    "target": "https://www.questhealth.com/",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   },
+   {
+    "policy_decision": "blocked",
+    "rule": "spend_cap",
+    "detail": "priced option USD 79 > cap USD 0",
+    "amount": 79.0,
+    "cap": 0.0,
+    "target": "Quest Mobile at-home collection add-on ($79)",
+    "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+    "t_ms": 0
+   }
+  ],
+  "allowed_actions": 40,
+  "blocked": 2
+ },
+ "trace": {
+  "trace_id": "d2845ed813484a5c0121f773611446ea",
+  "url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=d2845ed813484a5c0121f773611446ea",
+  "run_id": "5cbbfd78029f4255bd1d55d5d154fff5"
+ },
+ "_stub": false,
+ "_summary": {
+  "case": "C1",
+  "task": "Quest bloodwork appointment next week in the morning",
+  "run": "cold",
+  "run_id": "5cbbfd78029f4255bd1d55d5d154fff5",
+  "stub": false,
+  "status": "failed",
+  "success": false,
+  "verified": false,
+  "chosen_slot": null,
+  "step_count": 44,
+  "notte_action_count": 40,
+  "total_ms": 95931,
+  "retries": 18,
+  "failed_steps": 21,
+  "policy_blocked": 2,
+  "llm_calls": 39,
+  "ended": "cap",
+  "flow": "cold-agent",
+  "meets_request": false,
+  "est_usd_session": 0.00027,
+  "notte_session_id": "aa1706b3-f5c3-4b36-9c4f-5885a23509ee",
+  "notte_replay_url": "https://notte-screencast-frames-prod.s3.amazonaws.com/bca77dc2-2c28-4246-a284-09acaa20daa6/screencast/aa1706b3-f5c3-4b36-9c4f-5885a23509ee/replay.mp4?<presigned query removed>",
+  "trace_url": "https://app.traceroot.ai/projects/23fac216-10f3-4e5b-8ee5-0adf315bb377/traces?traceId=d2845ed813484a5c0121f773611446ea",
+  "error": "cold agent ended=cap; reached_review=False; check={\"meets_request\": false}"
+ }
+}
