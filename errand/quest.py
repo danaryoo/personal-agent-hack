@@ -48,11 +48,12 @@ DEFAULT_PLAYBOOK = {
 }
 
 _SLOT_JS = """(() => {
-  const want = %s; const hmin = %d, hmax = %d;
+  const want = %s; const hmin = %d, hmax = %d; const skip = %s;
   const btns = Array.from(document.querySelectorAll('button.ds-option'));
   for (const b of btns) {
     const lab = b.getAttribute('aria-label') || '';
-    if (!/not selected$/.test(lab) || b.offsetParent === null) continue;
+    if (!/(not )?selected$/.test(lab) || b.offsetParent === null) continue;
+    if (skip.includes(lab.replace(/ (not )?selected$/, ''))) continue;
     const mm = lab.match(/^(\\d{1,2}):(\\d{2}) (AM|PM)/); if (!mm) continue;
     let h = parseInt(mm[1]) %% 12; if (mm[3] === 'PM') h += 12;
     if (h < hmin || h >= hmax) continue;
@@ -62,6 +63,21 @@ _SLOT_JS = """(() => {
     return 'WRONG_LOCATION:' + lab;
   }
   return '';
+})()"""
+
+
+_TAKEN_JS = """(() => { const t = document.body.innerText || '';
+  return (/no longer available/i.test(t) || /select a new time for your appointment/i.test(t)) ? 'taken' : ''; })()"""
+
+_DISMISS_TAKEN_JS = """(() => {
+  const dlg = Array.from(document.querySelectorAll('[role=dialog], .modal, [class*=modal], [class*=Modal]'))
+    .find(d => /no longer available|select a new time/i.test(d.innerText || ''));
+  const root = dlg || document;
+  const b = Array.from(root.querySelectorAll('button')).find(x => /^\\s*select a new time\\s*$/i.test(x.innerText || '') && x.offsetParent !== null);
+  if (b) { b.click(); return 'clicked select a new time'; }
+  const c = root.querySelector('button[aria-label*=lose], button[aria-label*=ismiss]');
+  if (c) { c.click(); return 'clicked close'; }
+  return 'no dismiss button';
 })()"""
 
 _PAGE_PRICES_JS = """(() => { const t = document.body.innerText; const out = [];
@@ -204,21 +220,53 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
                     time.sleep(2)
                     act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]', retries=0)
                 time.sleep(2.5)
-            slot = js(f"find open slot {day.isoformat()}", _SLOT_JS % (json.dumps(pb["location_contains"]), hmin, hmax))
+            slot = js(f"find open slot {day.isoformat()}", _SLOT_JS % (json.dumps(pb["location_contains"]), hmin, hmax, "[]"))
             if slot and not slot.startswith("WRONG_LOCATION"):
                 chosen_day = day
                 break
             slot = ""
         if not slot:
             raise RuntimeError("no open slot matching preferences at target location")
-        act("click", f"slot {slot}", selector=f'button[aria-label="{slot}"] >> nth=0', element_text=slot)
-        time.sleep(1.5)
-        act("click", "Continue (location)", selector=S["continue"])
-        time.sleep(2.5)
+        taken: list[str] = []
+        repicks = 0
+        while True:
+            act("click", f"slot {slot}", selector=f'button[aria-label="{slot}"] >> nth=0', element_text=slot)
+            time.sleep(1.5)
+            act("click", "Continue (location)", selector=S["continue"])
+            time.sleep(3)
+            if js("check slot-taken dialog", _TAKEN_JS) != "taken":
+                break
+            # Quest says the chosen slot is no longer available
+            if repicks >= 2:
+                log.add("slot_repick", "slot taken", False, 0, "slot taken again after 2 re-picks; giving up")
+                raise RuntimeError("Quest could not hold a time slot (taken 3 times)")
+            repicks += 1
+            taken.append(slot.split(" not selected")[0].replace(" selected", ""))
+            note = js("dismiss slot-taken dialog", _DISMISS_TAKEN_JS)
+            log.add("slot_repick", "slot-taken dialog", True, 0, "slot taken, picked next: " + note)
+            time.sleep(2.5)
+            slot, chosen_day = "", None
+            for dd in range((end - today).days + 1):
+                day = today + timedelta(days=dd)
+                if day < start:
+                    continue
+                lab = f"{day.strftime('%A')} {day.day} {day.strftime('%B')} {day.year}"
+                if day != today:
+                    act("click", f"date {day.isoformat()}", selector=f'div[aria-label="{lab} unselected"]', retries=0)
+                    time.sleep(2.5)
+                cand = js(f"find open slot {day.isoformat()} (re-pick {repicks})",
+                          _SLOT_JS % (json.dumps(pb["location_contains"]), hmin, hmax, json.dumps(taken)))
+                if cand and not cand.startswith("WRONG_LOCATION"):
+                    slot, chosen_day = cand, day
+                    break
+            if not slot:
+                raise RuntimeError("slot taken, and no other open slot matching preferences")
         page_price_scan("insurance")
-        act("click", "Insurance: bring to appointment", selector=S["insurance_bring"])
-        time.sleep(1)
-        act("click", "Review details", selector=S["review"])
+        if not act("click", "Insurance: bring to appointment", selector=S["insurance_bring"], retries=1,
+                   before_retry=lambda: time.sleep(3)):
+            time.sleep(2)
+        time.sleep(1.5)
+        act("click", "Review details", selector=S["review"], retries=1, before_retry=lambda: time.sleep(3))
         time.sleep(3)
         raw = js("read review screen", _REVIEW_JS)
         try:
