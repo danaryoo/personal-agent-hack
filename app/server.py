@@ -559,10 +559,11 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
         if langlock.stt_language(code):
             form["language"] = code
             form["prompt"] = langlock.stt_prompt(code)
-        else:     # unsupported by OpenAI (e.g. Punjabi): no language field, pin through the prompt only
-            form["prompt"] = langlock.stt_prompt(code) + (" Write it in Gurmukhi script." if code == "pa" and "Gurmukhi" not in langlock.stt_prompt(code) else "")
-            if code == "pa":
-                form["prompt"] = "Punjabi speech, write in Gurmukhi script. " + form["prompt"]
+        elif code == "pa":   # Punjabi is not accepted by OpenAI: transcribe as Hindi, steer script via the prompt
+            form["language"] = "hi"
+            form["prompt"] = PA_STT_PROMPT
+        else:     # any other unsupported code: no language field, pin through the prompt only
+            form["prompt"] = langlock.stt_prompt(code)
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
@@ -600,6 +601,7 @@ class RealtimeIn(BaseModel):
     lock: bool = False
 
 
+PA_STT_PROMPT = "Speech is Punjabi or mixed Punjabi-English; transcribe Punjabi in Gurmukhi script."
 REALTIME_MODEL = os.getenv("REALTIME_MODEL", "gpt-realtime-2.1")
 REALTIME_LANG_RULE = ("Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English "
                       "unless they do. Detect the language from their speech every turn; there is no language picker.")
@@ -618,11 +620,11 @@ async def api_realtime_session(body: RealtimeIn | None = None):
         rule = langlock.realtime_rule(code)
         if langlock.stt_language(code):
             tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
-        else:     # unsupported (e.g. Punjabi): omit language, pin via the prompt
-            pr = ("Punjabi speech, write in Gurmukhi script. " if code == "pa" else "") + langlock.stt_prompt(code)
-            tr_cfg = {"model": "gpt-4o-mini-transcribe", "prompt": pr}
-            if code == "pa":
-                rule = rule + " User speaks Punjabi; always reply in Punjabi, Gurmukhi script."
+        elif code == "pa":   # Punjabi is not accepted by OpenAI: transcribe as Hindi, steer script via the prompt; replies stay Punjabi
+            tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": "hi", "prompt": PA_STT_PROMPT}
+            rule = rule + " User speaks Punjabi; always reply in Punjabi, Gurmukhi script."
+        else:     # any other unsupported code: omit language, pin via the prompt
+            tr_cfg = {"model": "gpt-4o-mini-transcribe", "prompt": langlock.stt_prompt(code)}
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
@@ -635,7 +637,8 @@ async def api_realtime_session(body: RealtimeIn | None = None):
                                                       "detail": r.text[:300]})
     d = r.json()
     return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL,
-            "greeting": langlock.greeting(code) if code else None, "language": code}
+            "greeting": langlock.greeting(code) if code else None, "language": code,
+            "transcription_language": tr_cfg.get("language")}
 
 
 @app.get("/api/greeting")
