@@ -1,0 +1,467 @@
+{
+  "site": "quest",
+  "version": "quest-v1",
+  "learned_at": "2026-12-13T11:33:30-0800",
+  "start_url": "https://appointment.questdiagnostics.com/as-home",
+  "location_contains": "Kerman South Madera",
+  "source_runs": [
+    {
+      "run_id": null,
+      "status": "review_ready",
+      "steps": 25,
+      "total_ms": 35183,
+      "notte_session_id": "b27740aa-6568-44ee-b626-d5bbe2356eb4",
+      "file": "real_run_1.json"
+    },
+    {
+      "run_id": "949981d6605f4472a763ec787eb1ae28",
+      "status": "review_ready",
+      "steps": 32,
+      "total_ms": 37821,
+      "notte_session_id": "b5ab2724-79f7-4b21-962d-3cdeccdc0b35",
+      "file": "live_949981d6605f4472a763ec787eb1ae28.json"
+    },
+    {
+      "run_id": "9bb8a4f9d2b1420d97f209eaf65c8104",
+      "status": "review_ready",
+      "steps": 32,
+      "total_ms": 48286,
+      "notte_session_id": "a7d303fd-9fe6-499c-9654-400db7a8e814",
+      "file": "live_9bb8a4f9d2b1420d97f209eaf65c8104.json"
+    },
+    {
+      "run_id": null,
+      "status": "review_ready",
+      "steps": 24,
+      "total_ms": 36472,
+      "notte_session_id": "caf1fb09-07cc-489d-a9db-02426d578ffd",
+      "file": "live_pref.json"
+    }
+  ],
+  "path": [
+    {
+      "op": "goto",
+      "step": "goto:<url>",
+      "wait_after_s": 1.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 7279,
+        "p90_ms": 8344
+      }
+    },
+    {
+      "op": "click",
+      "key": "reject_cookies",
+      "optional": true,
+      "step": "click:Reject cookies",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 442,
+        "p90_ms": 474
+      }
+    },
+    {
+      "op": "click",
+      "key": "schedule",
+      "retries": 2,
+      "before_retry": "reject_cookies",
+      "step": "click:Schedule appointment",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 437,
+        "p90_ms": 454
+      }
+    },
+    {
+      "op": "click",
+      "key": "guest",
+      "step": "click:Continue as a guest",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 1181,
+        "p90_ms": 1221
+      }
+    },
+    {
+      "op": "fill",
+      "key": "first_name",
+      "step": "fill:first_name",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 174,
+        "p90_ms": 179
+      }
+    },
+    {
+      "op": "fill",
+      "key": "last_name",
+      "step": "fill:last_name",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 178,
+        "p90_ms": 202
+      }
+    },
+    {
+      "op": "fill",
+      "key": "dob",
+      "step": "fill:dob",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 153,
+        "p90_ms": 163
+      }
+    },
+    {
+      "op": "click",
+      "key": "sex",
+      "step": "click:sex",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 397,
+        "p90_ms": 410
+      }
+    },
+    {
+      "op": "fill",
+      "key": "address",
+      "step": "fill:address",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 182,
+        "p90_ms": 217
+      }
+    },
+    {
+      "op": "fill",
+      "key": "city",
+      "step": "fill:city",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 165,
+        "p90_ms": 212
+      }
+    },
+    {
+      "op": "fill",
+      "key": "zip",
+      "step": "fill:zip",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 152,
+        "p90_ms": 174
+      }
+    },
+    {
+      "op": "fill",
+      "key": "email",
+      "step": "fill:email",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 151,
+        "p90_ms": 207
+      }
+    },
+    {
+      "op": "fill",
+      "key": "phone",
+      "step": "fill:phone",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 148,
+        "p90_ms": 157
+      }
+    },
+    {
+      "op": "click",
+      "key": "mobile_no",
+      "step": "click:mobile? no",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 365,
+        "p90_ms": 387
+      }
+    },
+    {
+      "op": "click",
+      "key": "continue",
+      "label": "Continue (who's visiting)",
+      "step": "click:Continue (who's visiting)",
+      "wait_after_s": 0.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 1214,
+        "p90_ms": 1458
+      }
+    },
+    {
+      "op": "click",
+      "key": "reason",
+      "step": "click:Reason: All Other Tests",
+      "wait_after_s": 0.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 2850,
+        "p90_ms": 3183
+      }
+    },
+    {
+      "op": "price_scan",
+      "where": "location & time",
+      "step": "evaluate_js:policy price scan (location & time)",
+      "evidence": {
+        "success": "2/2",
+        "p50_ms": 95,
+        "p90_ms": 96
+      }
+    },
+    {
+      "op": "find_slot",
+      "step": "click:date <day>",
+      "wait_after_s": 1.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 1205,
+        "p90_ms": 1311
+      }
+    },
+    {
+      "op": "click_slot",
+      "step": "click:slot <time>",
+      "wait_after_s": 0.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 404,
+        "p90_ms": 424
+      }
+    },
+    {
+      "op": "click",
+      "key": "continue",
+      "label": "Continue (location)",
+      "step": "click:Continue (location)",
+      "wait_after_s": 1.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 1588,
+        "p90_ms": 1625
+      }
+    },
+    {
+      "op": "price_scan",
+      "where": "insurance",
+      "step": "evaluate_js:policy price scan (insurance)",
+      "evidence": {
+        "success": "2/2",
+        "p50_ms": 88,
+        "p90_ms": 109
+      }
+    },
+    {
+      "op": "click",
+      "key": "insurance_bring",
+      "step": "click:Insurance: bring to appointment",
+      "wait_after_s": 0.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 397,
+        "p90_ms": 406
+      }
+    },
+    {
+      "op": "click",
+      "key": "review",
+      "step": "click:Review details",
+      "wait_after_s": 1.5,
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 650,
+        "p90_ms": 701
+      }
+    },
+    {
+      "op": "read_review",
+      "step": "evaluate_js:read review screen",
+      "evidence": {
+        "success": "4/4",
+        "p50_ms": 125,
+        "p90_ms": 140
+      }
+    }
+  ],
+  "selectors": {
+    "reject_cookies": "internal:role=button[name=\"Reject Cookies\"i]",
+    "schedule": "button[aria-label=\"Schedule appointment\"]",
+    "guest": "button[aria-label=\"Continue as a guest\"]",
+    "first_name": "input[aria-label=\"First Name\"]",
+    "last_name": "input[aria-label=\"Last Name\"]",
+    "dob": "input[aria-label=\"Date Of Birth\"]",
+    "sex": "label[for=\"sex--{sex}\"]",
+    "address": "input[aria-label=\"Address\"]",
+    "city": "input[aria-label=\"City\"]",
+    "zip": "input[aria-label=\"Zip Code\"]",
+    "email": "input[aria-label=\"Email\"]",
+    "phone": "input[aria-label=\"Phone Number\"]",
+    "mobile_no": "label[for=\"mobile--no\"]",
+    "continue": "button:has-text(\"Continue\")",
+    "reason": "button[aria-label=\"All Other Tests not selected\"]",
+    "insurance_bring": "label:has-text(\"will bring it to the appointment\")",
+    "review": "button[aria-label=\"Review details\"]"
+  },
+  "skip": [
+    {
+      "step": "evaluate_js:page check + Continue (reason)",
+      "why": "in 4/4 runs the reason click auto-advanced to the location page; the check never found work to do"
+    },
+    {
+      "step": "find open slot <today>",
+      "why": "today had no open slot in 1/1 runs"
+    }
+  ],
+  "skip_today": true,
+  "waits": {
+    "v0_fixed_total_s": 15.5,
+    "v1_total_s": 8.0,
+    "rule": "Notte execute already blocks until the action settles and the next step succeeded first try in all source runs -> 0.5s; 1.5s where content renders after the action (dates/slots, review screen); the verifier catches a short read."
+  },
+  "pitfalls": [
+    "Flaky 'Schedule appointment' click right after load: dismiss cookies ('Reject Cookies') and retry.",
+    "'Who's visiting' form comes first (before reason/location); Continue stays disabled until Sex and 'Is this a mobile phone?' are chosen.",
+    "ZIP from the address auto-fills the location search; no city/ZIP search step needed.",
+    "Slot buttons: unavailable ones are not disabled; only aria-label ending 'not selected' + visible are real.",
+    "Hidden 'Show more times' slots exist in the DOM; clicking them does nothing.",
+    "Quest Mobile at-home add-on is priced ($79): never select it (spend cap $0, enforced in errand/policy.py)."
+  ],
+  "evidence": {
+    "click:Continue (location)": {
+      "success": "4/4",
+      "p50_ms": 1588,
+      "p90_ms": 1625
+    },
+    "click:Continue (who's visiting)": {
+      "success": "4/4",
+      "p50_ms": 1214,
+      "p90_ms": 1458
+    },
+    "click:Continue as a guest": {
+      "success": "4/4",
+      "p50_ms": 1181,
+      "p90_ms": 1221
+    },
+    "click:Insurance: bring to appointment": {
+      "success": "4/4",
+      "p50_ms": 397,
+      "p90_ms": 406
+    },
+    "click:Reason: All Other Tests": {
+      "success": "4/4",
+      "p50_ms": 2850,
+      "p90_ms": 3183
+    },
+    "click:Reject cookies": {
+      "success": "4/4",
+      "p50_ms": 442,
+      "p90_ms": 474
+    },
+    "click:Review details": {
+      "success": "4/4",
+      "p50_ms": 650,
+      "p90_ms": 701
+    },
+    "click:Schedule appointment": {
+      "success": "4/4",
+      "p50_ms": 437,
+      "p90_ms": 454
+    },
+    "click:date <day>": {
+      "success": "4/4",
+      "p50_ms": 1205,
+      "p90_ms": 1311
+    },
+    "click:mobile? no": {
+      "success": "4/4",
+      "p50_ms": 365,
+      "p90_ms": 387
+    },
+    "click:sex": {
+      "success": "4/4",
+      "p50_ms": 397,
+      "p90_ms": 410
+    },
+    "click:slot <time>": {
+      "success": "4/4",
+      "p50_ms": 404,
+      "p90_ms": 424
+    },
+    "evaluate_js:find open slot <day>": {
+      "success": "5/5",
+      "p50_ms": 101,
+      "p90_ms": 121
+    },
+    "evaluate_js:page check": {
+      "success": "4/4",
+      "p50_ms": 108,
+      "p90_ms": 111
+    },
+    "evaluate_js:policy price scan (insurance)": {
+      "success": "2/2",
+      "p50_ms": 88,
+      "p90_ms": 109
+    },
+    "evaluate_js:policy price scan (location & time)": {
+      "success": "2/2",
+      "p50_ms": 95,
+      "p90_ms": 96
+    },
+    "evaluate_js:read review screen": {
+      "success": "4/4",
+      "p50_ms": 125,
+      "p90_ms": 140
+    },
+    "fill:address": {
+      "success": "4/4",
+      "p50_ms": 182,
+      "p90_ms": 217
+    },
+    "fill:city": {
+      "success": "4/4",
+      "p50_ms": 165,
+      "p90_ms": 212
+    },
+    "fill:dob": {
+      "success": "4/4",
+      "p50_ms": 153,
+      "p90_ms": 163
+    },
+    "fill:email": {
+      "success": "4/4",
+      "p50_ms": 151,
+      "p90_ms": 207
+    },
+    "fill:first_name": {
+      "success": "4/4",
+      "p50_ms": 174,
+      "p90_ms": 179
+    },
+    "fill:last_name": {
+      "success": "4/4",
+      "p50_ms": 178,
+      "p90_ms": 202
+    },
+    "fill:phone": {
+      "success": "4/4",
+      "p50_ms": 148,
+      "p90_ms": 157
+    },
+    "fill:zip": {
+      "success": "4/4",
+      "p50_ms": 152,
+      "p90_ms": 174
+    },
+    "goto:<url>": {
+      "success": "4/4",
+      "p50_ms": 7279,
+      "p90_ms": 8344
+    }
+  }
+}

@@ -295,3 +295,18 @@ def install_server(app, ns: dict) -> None:
         return traced_confirm(session_ref, runner=raw_confirm)
 
     ns["run_errand"], ns["confirm_errand"] = run_errand, confirm_errand
+
+    @app.get("/api/eval")
+    def api_eval():
+        """Run 1 vs Run 2 results for the UI (eval/results.json, built by python -m learning.eval)."""
+        try:
+            return json.loads((ROOT / "eval" / "results.json").read_text())
+        except Exception:  # noqa: BLE001
+            return {"runs": [], "note": "no eval yet: python -m learning.eval --live"}
+
+    @app.get("/api/playbook")
+    def api_playbook():
+        try:
+            return json.loads((ROOT / "playbooks" / "quest.json").read_text())
+        except Exception:  # noqa: BLE001
+            return {}

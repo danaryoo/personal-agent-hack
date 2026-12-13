@@ -1,0 +1,222 @@
+{
+ "status": "review_ready",
+ "review_details": {
+  "test": "All Other Tests",
+  "location": "Quest Diagnostics - Kerman South Madera",
+  "address": "177 S Madera Ave, Kerman, CA 93630-1101",
+  "date": "December 14, 2026",
+  "time": "9:30 AM",
+  "patient_name": "Test Patient",
+  "insurance": "Patient will bring insurance card to the appointment"
+ },
+ "steps": [
+  {
+   "i": 1,
+   "action": "goto",
+   "target": "https://appointment.questdiagnostics.com/as-home",
+   "ok": true,
+   "ms": 7279,
+   "note": ""
+  },
+  {
+   "i": 2,
+   "action": "click",
+   "target": "Reject cookies",
+   "ok": true,
+   "ms": 433,
+   "note": ""
+  },
+  {
+   "i": 3,
+   "action": "click",
+   "target": "Schedule appointment",
+   "ok": true,
+   "ms": 418,
+   "note": ""
+  },
+  {
+   "i": 4,
+   "action": "click",
+   "target": "Continue as a guest",
+   "ok": true,
+   "ms": 1221,
+   "note": ""
+  },
+  {
+   "i": 5,
+   "action": "fill",
+   "target": "first_name",
+   "ok": true,
+   "ms": 169,
+   "note": ""
+  },
+  {
+   "i": 6,
+   "action": "fill",
+   "target": "last_name",
+   "ok": true,
+   "ms": 202,
+   "note": ""
+  },
+  {
+   "i": 7,
+   "action": "fill",
+   "target": "dob",
+   "ok": true,
+   "ms": 153,
+   "note": ""
+  },
+  {
+   "i": 8,
+   "action": "click",
+   "target": "sex",
+   "ok": true,
+   "ms": 410,
+   "note": ""
+  },
+  {
+   "i": 9,
+   "action": "fill",
+   "target": "address",
+   "ok": true,
+   "ms": 217,
+   "note": ""
+  },
+  {
+   "i": 10,
+   "action": "fill",
+   "target": "city",
+   "ok": true,
+   "ms": 159,
+   "note": ""
+  },
+  {
+   "i": 11,
+   "action": "fill",
+   "target": "zip",
+   "ok": true,
+   "ms": 174,
+   "note": ""
+  },
+  {
+   "i": 12,
+   "action": "fill",
+   "target": "email",
+   "ok": true,
+   "ms": 207,
+   "note": ""
+  },
+  {
+   "i": 13,
+   "action": "fill",
+   "target": "phone",
+   "ok": true,
+   "ms": 148,
+   "note": ""
+  },
+  {
+   "i": 14,
+   "action": "click",
+   "target": "mobile? no",
+   "ok": true,
+   "ms": 357,
+   "note": ""
+  },
+  {
+   "i": 15,
+   "action": "click",
+   "target": "Continue (who's visiting)",
+   "ok": true,
+   "ms": 1458,
+   "note": ""
+  },
+  {
+   "i": 16,
+   "action": "click",
+   "target": "Reason: All Other Tests",
+   "ok": true,
+   "ms": 2850,
+   "note": ""
+  },
+  {
+   "i": 17,
+   "action": "evaluate_js",
+   "target": "page check",
+   "ok": true,
+   "ms": 111,
+   "note": "Skip to main content\nSchedule appointment\nFind location\nFAQ\nContact us\nSign in\nBack\nNow, let\u2019s find a location and time "
+  },
+  {
+   "i": 18,
+   "action": "click",
+   "target": "date 2026-12-14",
+   "ok": true,
+   "ms": 1311,
+   "note": ""
+  },
+  {
+   "i": 19,
+   "action": "evaluate_js",
+   "target": "find open slot 2026-12-14",
+   "ok": true,
+   "ms": 97,
+   "note": "9:30 AM not selected"
+  },
+  {
+   "i": 20,
+   "action": "click",
+   "target": "slot 9:30 AM not selected",
+   "ok": true,
+   "ms": 404,
+   "note": ""
+  },
+  {
+   "i": 21,
+   "action": "click",
+   "target": "Continue (location)",
+   "ok": true,
+   "ms": 1588,
+   "note": ""
+  },
+  {
+   "i": 22,
+   "action": "click",
+   "target": "Insurance: bring to appointment",
+   "ok": true,
+   "ms": 397,
+   "note": ""
+  },
+  {
+   "i": 23,
+   "action": "click",
+   "target": "Review details",
+   "ok": true,
+   "ms": 650,
+   "note": ""
+  },
+  {
+   "i": 24,
+   "action": "evaluate_js",
+   "target": "read review screen",
+   "ok": true,
+   "ms": 140,
+   "note": "{\"h\":\"Review and confirm|Your Privacy Choices\",\"text\":\"Review and confirm\\nCancel\\nConfirm\\nWho\u2019s visiting\\nEdit\\nTest P"
+  }
+ ],
+ "metrics": {
+  "total_ms": 36472,
+  "step_count": 24,
+  "retries": 0,
+  "notte_session_id": "caf1fb09-07cc-489d-a9db-02426d578ffd",
+  "failed_steps": 0
+ },
+ "chosen_slot": {
+  "date": "2026-12-14",
+  "time": "9:30 AM",
+  "location": "Quest Diagnostics - Kerman South Madera, 177 S Madera Ave, Kerman, CA 93630-1101"
+ },
+ "preferences": {
+  "time_of_day": "morning",
+  "date_window": "next week"
+ }
+}
