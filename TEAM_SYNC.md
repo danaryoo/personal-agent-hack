@@ -215,14 +215,18 @@ Or `{}` if there is no playbook file.
 
 ### 2026-12-13 PT — integration baseline
 - Pulled origin/main and read this file before making further changes.
-- Created danaryoo/person-b-integration from origin/harry/learning-loop and merged origin/harry/voice-errand-agent at merge commit aae5e5c. The branch keeps the agreed API contract and includes both the latest voice UI baseline and the learning-loop routes.
-- Person B will reuse errand/policy.py, errand/worker.py, the errand/engine.py progress hooks, and learning/tracing.py / learning-loop code. Harry-owned UI, planner/confirm handlers, Quest engine, verifier, and intent eval remain unchanged.
+- Created the integration branch from origin/harry/learning-loop and merged origin/harry/voice-errand-agent at merge commit aae5e5c. The branch keeps the agreed API contract and includes both the latest voice UI baseline and the learning-loop routes; its current name is danaryoo/integration.
+- Danaryoo's side will reuse errand/policy.py, errand/worker.py, the errand/engine.py progress hooks, and learning/tracing.py / learning-loop code. Harry-owned UI, planner/confirm handlers, Quest engine, verifier, and intent eval remain unchanged.
 - The separate /api/runs backend draft is not part of this integration branch; it remains in a local stash and will not be used because it does not match the shared API.
 - API changes: none. Open questions: reuse is resolved; no request/response changes proposed.
 
 ### 2026-12-13 PT — Notte visibility review
 - Checked the existing /test page and Quest run metrics. The page shows transcript/status/step progress, and the engine records metrics.notte_viewer_url, but the page does not render it; the run response receives the URL when the errand returns, so it is not currently surfaced during execution.
 - No Harry-owned UI or Quest engine files changed; no API changes made.
+
+### 2026-12-13 PT — naming update
+- Replacing the old role label with Danaryoo in the hackathon role split and coordination log; renaming the integration branch to danaryoo/integration.
+- API changes: none.
 
 ## Open questions
 
