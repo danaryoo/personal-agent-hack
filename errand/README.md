@@ -29,14 +29,14 @@ confirm_errand(session_ref)   # gate 2; disabled unless ERRAND_ALLOW_CONFIRM=1 (
 - Pages are scanned for $ amounts (policy_scan steps) so priced items are recorded and never clicked.
 - Env overrides: ERRAND_MAX_ACTIONS, ERRAND_RUN_TIMEOUT_S, ERRAND_SPEND_CAP_USD, ERRAND_LLM_CALL_BUDGET.
 
-## HTTP API (app/server.py, port 8787)
+## HTTP API (app/server.py, port 8787; CORS allows any localhost / 127.0.0.1 origin; /api/voice/* is owned by pah-voice)
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| POST | /api/plan | {transcript, language} | {restatement, fields:{task_type, task, language, preferences, allowed}} (keyword stub until OpenAI key) |
+| POST | /api/plan | {transcript, language} | {restatement (in the user's language), fields:{task_type, task, transcript, language, preferences, allowed}, planner} - OpenAI gpt-4o-mini structured output; keyword fallback |
 | POST | /api/run | {fields, preferences?, patient?, stub?} | {run_id}  - gate 1 ("Run this task") |
-| GET | /api/run/{id} | | full run dict (status, steps, review_details, chosen_slot, verification, policy, metrics) |
+| GET | /api/run/{id}?steps=false | | in-memory only (~2 ms, no Notte/LLM calls): status, review_details, chosen_slot, verification, policy, metrics, **say** (one-line progress in the run's language) |
 | GET | /api/run/{id}/events | | SSE: event "step" per step record, then "done" |
-| POST | /api/confirm | {run_id, yes} | gate 2; confirm only if status == review_ready; disabled in dev |
+| POST | /api/confirm | {run_id, yes} | gate 2; 409 unless yes is exactly true AND status == review_ready AND verified; Confirm click disabled in dev |
 
 ## Env
 - ERRAND_STUB=1 -> instant realistic fake data.  ERRAND_SANDBOX=smolvm -> run inside smolvm VM "errand-vm".
