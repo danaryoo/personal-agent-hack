@@ -1,7 +1,5 @@
-<<<<<<< HEAD
 # Local smoke-test credentials
 .env.smoke-test
-=======
 # secrets
 .env
 .env.*
@@ -18,4 +16,3 @@ __pycache__/
 runs/*.png
 runs/
 certs/
->>>>>>> origin/harry/voice-errand-agent
