@@ -181,11 +181,19 @@ window.__events = [];   // for automated tests
 
 let LOCK = null;     // language chosen on the start screen (null = Auto: per-turn detection)
 const LANGS = {en: "English", es: "Español", ko: "한국어", pa: "ਪੰਜਾਬੀ"};
+const GREET = {en: "Hello! How can I help you today?", es: "¡Hola! ¿En qué le puedo ayudar hoy?", ko: "안녕하세요! 오늘 무엇을 도와드릴까요?", pa: "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! ਅੱਜ ਮੈਂ ਤੁਹਾਡੀ ਕੀ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?"};   // same text as errand/langlock.py
+const LNAME = {en: "English", es: "Spanish", ko: "Korean", pa: "Punjabi"};
+let greetItem = null, greetPending = false;
+const cid = id => { if (greetPending && greetItem === null) greetItem = id; return id === greetItem ? "greet" : id; };
 const LBL = {en: {confirm: "Confirm", cancel: "Cancel", cancelled: "Cancelled. Nothing was booked.", pick: "Choose your language"},
   es: {confirm: "Confirmar", cancel: "Cancelar", cancelled: "Cancelado. No se reservó nada.", pick: "Elige tu idioma"},
   ko: {confirm: "확인", cancel: "취소", cancelled: "취소했어요. 예약된 것은 없어요.", pick: "언어를 선택하세요"},
   pa: {confirm: "ਪੱਕਾ ਕਰੋ", cancel: "ਰੱਦ ਕਰੋ", cancelled: "ਰੱਦ ਕੀਤਾਢ ਕੁਝ ਵੀ ਬੁੱਕ ਨਹੀਂ ਹੋਇਆਢ", pick: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ"}};
 const LB = () => LBL[lang] || LBL.en;
+const RLBL = {en: {review: "Review screen:", test: "Test", loc: "Location", addr: "Address", d: "Date", t: "Time", page: "Page"},
+  es: {review: "Pantalla de revisi\u00f3n:", test: "Prueba", loc: "Lugar", addr: "Direcci\u00f3n", d: "Fecha", t: "Hora", page: "P\u00e1gina"},
+  ko: {review: "\ud655\uc778 \ud654\uba74:", test: "\uac80\uc0ac", loc: "\uc7a5\uc18c", addr: "\uc8fc\uc18c", d: "\ub0a0\uc9dc", t: "\uc2dc\uac04", page: "\ud398\uc774\uc9c0"},
+  pa: {review: "\u0a38\u0a2e\u0a40\u0a16\u0a3f\u0a06 \u0a38\u0a15\u0a30\u0a40\u0a28:", test: "\u0a1f\u0a48\u0a38\u0a1f", loc: "\u0a25\u0a3e\u0a02", addr: "\u0a2a\u0a24\u0a3e", d: "\u0a2e\u0a3f\u0a24\u0a40", t: "\u0a38\u0a2e\u0a3e\u0a02", page: "\u0a2a\u0a70\u0a28\u0a3e"}};
 const TL = () => T[lang] || T.en;   // fixed UI labels exist for a few languages; anything else falls back to English labels
 const ML = () => MILE[lang] || MILE.en;
 function langName(){ try { return new Intl.DisplayNames(["en"], {type: "language"}).of(lang) || lang; } catch(e){ return lang; } }
@@ -214,8 +222,8 @@ function requestResponse(extra){ if (!rtOn) return;
 function responseEnded(){ respActive = false; if (respQueued) { const q = respQueued; respQueued = null; setTimeout(() => requestResponse(q), 150); } }
 
 function instructions(){
-  return (LOCK ? "LANGUAGE LOCK (overrides everything below about detecting language): the user chose " + LANGS[LOCK] + ". Understand and reply ONLY in " + LANGS[LOCK] + " (they may use a few English words like place names). Never detect or switch languages; pass language=\"" + LOCK + "\" to plan_errand.\n" : "") + "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
-  "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. SCRIPT: use the same script the user used: if they speak or write Punjabi, Hindi, Urdu etc. in Latin letters (romanized), answer in Latin letters too, not the native script; if they use the native script, answer in the native script. Keep that script for short replies. When reading back dates, times, numbers and addresses, keep them exactly as given.\n" +
+  return (LOCK ? "LANGUAGE LOCK (overrides everything below about detecting language): the user chose " + LANGS[LOCK] + ". Understand and reply ONLY in " + LANGS[LOCK] + " (they may use a few English words like place names). Your very first words (the greeting) and EVERY reply, question, summary and error are in " + LANGS[LOCK] + " only, never English (unless English was chosen). Never detect or switch languages; pass language=\"" + LOCK + "\" to plan_errand.\n" : "") + "You are a warm, patient errand agent for non-technical immigrant families. Every session starts BLANK: there is no default task, place or person. " +
+  (LOCK ? "LANGUAGE: locked to " + LANGS[LOCK] + " (see the lock above). Reply only in it, in its own script. Keep dates, times, numbers and addresses exactly as given.\n" : "LANGUAGE: Always reply in the language the user last spoke; if mixed, mirror their mix; never switch to English unless they do. The user may speak ANY language (Punjabi, Spanish, Korean, Vietnamese, Tagalog, Arabic, Hindi, Mandarin, ...), often broken or mixed with English. Detect it from their speech every turn; there is no language picker. If you are not sure what they said, ask ONE short clarifying question in their language. Everything you say (questions, summaries, status updates, the review read-back, errors, refusals) must be in that language. SCRIPT: use the same script the user used: if they speak or write Punjabi, Hindi, Urdu etc. in Latin letters (romanized), answer in Latin letters too, not the native script; if they use the native script, answer in the native script. Keep that script for short replies. When reading back dates, times, numbers and addresses, keep them exactly as given.\n") +
   "Use very short, simple sentences. Never ask for card details, passwords or payments; refuse those kindly.\n" +
   "Flow:\n1) After EVERY user turn (including greetings, small talk, answers to your questions, 'yes' or 'no'), call plan_errand with their exact words. Never guess or start a task yourself; 'hello' or 'I need...' is not a task.\n" +
   (LOCK ? "" : "Until you have clearly heard the user speak, use English. Noise or silence is not a language.\n") +
@@ -256,7 +264,8 @@ function showAnswer(s){ const rd = s.review_details || {}; setPill("review");
 function showReview(s){ const rd = s.review_details || {}, t = TL();
   showAsk(s.say);
   $("reviewBox").classList.remove("hide");
-  $("review").innerHTML = [[t.test, rd.test],[t.loc, rd.location],[t.addr, rd.address],[t.d, rd.date],[t.t, rd.time],["Page", rd.page_title]].filter(([k,v]) => v).map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
+  const L = RLBL[lang] || RLBL.en; $("reviewL").textContent = L.review;
+  $("review").innerHTML = [[L.test, rd.test],[L.loc, rd.location],[L.addr, rd.address],[L.d, rd.date],[L.t, rd.time],[L.page, rd.page_title]].filter(([k,v]) => v).map(([k,v]) => "<dt>"+k+"</dt><dd>"+(v||"")+"</dd>").join("");
   document.body.classList.add("reviewing"); setTimeout(() => $("reviewBox").scrollIntoView({block: "nearest"}), 50);
   if (!rtOn) gate = 2; }
 
@@ -384,13 +393,15 @@ async function onEvent(ev){
   window.__events.push({rt: ev.type});
   switch (ev.type) {
     case "session.created": case "session.updated":
-      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Say only a short, warm 'Hello!' and then wait for the user to speak. Do not mention any task. From then on, always reply in the language the user last spoke."}}); } break;
+      if (!greeted) { greeted = true; greetItem = null; greetPending = !!(LOCK && GREET[LOCK]);
+        requestResponse({response:{instructions: (LOCK && GREET[LOCK]) ? ("Say exactly this greeting, word for word, in " + LNAME[LOCK] + ", and nothing else: \"" + GREET[LOCK] + "\" Do not say hello in English. Then wait for the user to speak. Do not mention any task.")
+          : "Say only a short, warm 'Hello!' and then wait for the user to speak. Do not mention any task. From then on, always reply in the language the user last spoke."}}); } break;
     case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
       if (ev.transcript) { lastUserText = ev.transcript; if (ev.type.endsWith("completed")) lastUserUsed = false; } if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
     case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
-      agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], ev.item_id); break;
+      agentBuf[ev.item_id] = (agentBuf[ev.item_id] || "") + (ev.delta || ""); chat("agent", agentBuf[ev.item_id], cid(ev.item_id)); break;
     case "response.output_audio_transcript.done": case "response.audio_transcript.done":
-      chat("agent", ev.transcript || agentBuf[ev.item_id] || "", ev.item_id); break;
+      chat("agent", ev.transcript || agentBuf[ev.item_id] || "", cid(ev.item_id)); break;
     case "response.function_call_arguments.done": await handleTool(ev); break;
     case "response.created": respActive = true; break;
     case "response.done": responseEnded(); break;
@@ -407,7 +418,7 @@ async function startCall(){
   micStream = await navigator.mediaDevices.getUserMedia({audio: true});
   micStream.getTracks().forEach(t => pc.addTrack(t, micStream));
   dc = pc.createDataChannel("oai-events");
-  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
+  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
       audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."} : {model:"gpt-4o-mini-transcribe", prompt:"Write exactly what is said, in the language spoken."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };

@@ -8,8 +8,8 @@ GET  /api/run/{id}                                   -> {status, steps, review_d
 GET  /api/run/{id}/events                            -> SSE stream of step records, then a final "done" event
 POST /api/confirm  {run_id, yes}                     -> gate 2: spoken/tapped yes at review (Confirm disabled in dev)
 """
-import asyncio, json, os, re, threading, uuid
-from fastapi import FastAPI, HTTPException
+import asyncio, json, os, re, threading, time, uuid
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,13 +19,94 @@ from dotenv import load_dotenv
 from errand import engine
 from errand.engine import run_errand, confirm_errand, parse_preferences
 from errand.policy import classify_task, ALLOWED_TASKS
-from errand import planner
+from errand import planner, langlock
 
 load_dotenv()
 app = FastAPI(title="Voice Errand Agent")
 ROOT = os.path.dirname(os.path.dirname(__file__))
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
                    allow_methods=["*"], allow_headers=["*"])
+
+# ---- structured request log (one line per request) for /api/plan, /api/run, /api/realtime/session, /api/transcribe ----
+import logging as _logging
+from datetime import datetime as _dt
+REQ_LOG = _logging.getLogger("errand.requests")
+if not REQ_LOG.handlers:
+    _h = _logging.StreamHandler()          # stderr -> serve_lan.log (serve_lan.sh redirects the server output there)
+    _h.setFormatter(_logging.Formatter("%(message)s"))
+    REQ_LOG.addHandler(_h); REQ_LOG.setLevel(_logging.INFO); REQ_LOG.propagate = False
+_LOGGED_PATHS = ("/api/plan", "/api/run", "/api/realtime/session", "/api/transcribe")
+
+
+def _client_ip(request) -> str:
+    xff = request.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "-"
+
+
+@app.middleware("http")
+async def structured_request_log(request, call_next):
+    if request.url.path not in _LOGGED_PATHS:
+        return await call_next(request)
+    t0 = time.perf_counter()
+    req_json = {}
+    if request.method == "POST" and "application/json" in (request.headers.get("content-type") or ""):
+        try:
+            req_json = json.loads(await request.body() or b"{}")
+            if not isinstance(req_json, dict):
+                req_json = {}
+        except Exception:  # noqa: BLE001
+            req_json = {}
+    response = await call_next(request)
+    try:
+        path = request.url.path
+        body = b""
+        async for chunk in response.body_iterator:
+            body += chunk
+        from starlette.responses import Response as _Resp
+        new = _Resp(content=body, status_code=response.status_code, headers=dict(response.headers), media_type=response.media_type)
+        out = {}
+        try:
+            out = json.loads(body or b"{}")
+            if not isinstance(out, dict):
+                out = {}
+        except Exception:  # noqa: BLE001
+            out = {}
+        sid = request.cookies.get("pah_sid") or "-"
+        for h in new.headers.getlist("set-cookie"):
+            if h.startswith("pah_sid="):
+                sid = h.split(";", 1)[0].split("=", 1)[1]
+        lock = bool(req_json.get("lock"))
+        lang = req_json.get("language")
+        if path == "/api/transcribe":
+            lang = None                      # multipart form; language not parsed here
+        slots, task = [], None
+        if path == "/api/plan":
+            col = out.get("collected") or {}
+            slots = sorted(k for k, v in col.items() if str(v or "").strip())
+            task = out.get("task_type")
+            lang = out.get("language") or lang
+            lock = bool(req_json.get("lock"))
+        elif path == "/api/run":
+            f = req_json.get("fields") or {}
+            col = ((f.get("plan") or {}).get("collected")) or {}
+            slots = sorted(k for k, v in col.items() if str(v or "").strip())
+            task = f.get("task_type")
+            lang = f.get("language") or lang
+        place = {}
+        if path == "/api/plan":
+            col = out.get("collected") or {}
+            place = {k: col[k] for k in ("city", "zip") if str(col.get(k) or "").strip()}
+        rec = {"ts": _dt.now().astimezone().isoformat(timespec="milliseconds"), "path": path, "ip": _client_ip(request),
+               "session": sid, "lang": lang, "lock": lock, "slots": slots, "place": place, "task_type": task,
+               "status": response.status_code, "ms": int((time.perf_counter() - t0) * 1000)}
+        REQ_LOG.info("REQ " + json.dumps(rec, ensure_ascii=False))
+        return new
+    except Exception:  # noqa: BLE001
+        return response
+
+
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "static")), name="static")
 RUNS: dict[str, dict] = {}
 
@@ -152,7 +233,7 @@ def _llm_extract(ctx: dict) -> dict:
     r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
                    headers={"Authorization": "Bearer " + key},
                    json={"model": PLAN_MODEL, "temperature": 0,
-                         "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat())},
+                         "messages": [{"role": "system", "content": PLAN_SYS.replace("{today}", datetime.date.today().isoformat()) + (langlock.planner_rule(ctx["lock"]) if ctx.get("lock") else "")},
                                       {"role": "user", "content": user}],
                          "response_format": {"type": "json_schema",
                                              "json_schema": {"name": "plan", "strict": True, "schema": PLAN_SCHEMA}}})
@@ -256,21 +337,53 @@ def api_translate(body: TranslateIn):
         return {"text": body.text, "language": lang, "translated": False, "error": str(e)[:120]}
 
 
+# Server-side memory of filled slots, per browser session (cookie), so a slot the client fails to echo back is never asked again.
+PLAN_MEM: dict = {}
+_LOC_Q = re.compile(r"zip|postal|c\u00f3digo postal|city|ciudad|\uc6b0\ud3b8|\u0a1c\u0a3f\u0a71\u0a2a|\u0a38\u0a3c\u0a39\u0a3f\u0a30|\uc2dc|\ub3c4\uc2dc", re.I)
+
+
+def _mem_key(request: Request, response: Response) -> str:
+    sid = request.cookies.get("pah_sid")
+    if not sid or len(sid) > 64:
+        sid = uuid.uuid4().hex
+    response.set_cookie("pah_sid", sid, max_age=6 * 3600, samesite="lax")
+    if len(PLAN_MEM) > 500:
+        PLAN_MEM.clear()
+    return sid
+
+
 @app.post("/api/plan")
-def api_plan(body: PlanIn):
+def api_plan(body: PlanIn, request: Request, response: Response):
     """Stateless, one turn. Backward-compatible: old clients send {transcript, language} and read restatement/fields."""
     lang_hint = planner.norm_code(body.language)
-    utter = list(body.history or []) + ([body.transcript] if body.transcript.strip() else [])
-    tt_prev = body.task_type if body.task_type else None
+    key = _mem_key(request, response)
+    mem = PLAN_MEM.get(key) or {}
+    if not (body.history or []) and not body.collected and not body.task_type:
+        mem = {}                                   # a blank first turn starts a new errand: forget old slots
+    collected_in = dict(mem.get("collected") or {})
+    collected_in.update({k: v for k, v in (body.collected or {}).items() if str(v or "").strip()})
+    history_in = list(body.history or []) or list(mem.get("history") or [])
+    utter = history_in + ([body.transcript] if body.transcript.strip() else [])
+    tt_prev = body.task_type if body.task_type else mem.get("task_type")
     live = bool(os.getenv("OPENAI_API_KEY")) and os.getenv("PLAN_STUB") != "1"
-    p = planner.plan_turn(utter, body.collected, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
-                          ready_before=bool(body.ready), translate=_llm_translate if live else None,
+    p = planner.plan_turn(utter, collected_in, lang_hint, llm=_llm_extract if live else None, task_type=tt_prev,
+                          ready_before=bool(body.ready or (mem.get("ready") and not body.collected and not body.history)), translate=_llm_translate if live else None,
                           asked_counts=body.asked, required_prev=body.required,
                           demo=os.getenv("DEMO") == "1", safety=_llm_safety if live else None, locate=_llm_locate if live else None,
                           script_hint=body.script, lock_lang=bool(body.lock and lang_hint))
     if p.get("planner") == "llm":
         p["planner"] = PLAN_MODEL
+    if body.lock and lang_hint:       # locked: every reply in the locked script (redo once via translate, else a fixed line)
+        langlock.enforce(p, lang_hint, _llm_translate if os.getenv("OPENAI_API_KEY") else None)
     vals = p["collected"]
+    # guard: a question must never ask again for a slot that is already filled
+    filled_loc = bool(str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip())
+    if p.get("intent") == "collecting" and filled_loc and _LOC_Q.search(p.get("say") or "") and not any(f in ("zip", "city") for f in (p.get("missing_fields") or [])):
+        p["say"] = p["next_question"] = ""
+        p["reask_blocked"] = True
+        if not p.get("missing_fields"):
+            p["ready"] = True
+    PLAN_MEM[key] = {"collected": dict(vals), "history": utter[-12:], "task_type": p.get("task_type"), "ready": bool(p.get("ready"))}
     prefs = {"date_window": vals.get("date_window"), "time_of_day": vals.get("time_of_day")}
     allowed = bool(p["ready"] and p["allowed_domains"])
     p["restatement"] = p["say"]
@@ -380,11 +493,18 @@ def api_cancel(body: CancelIn):
         raise HTTPException(404)
     sid = (r.get("metrics") or {}).get("notte_session_id")
     closed = False
+    err = None
     if sid and os.getenv("ERRAND_STUB") != "1" and not r.get("stub"):
         from errand.engine import cancel_errand
-        closed = cancel_errand(sid)
+        try:
+            closed = cancel_errand(sid)
+        except Exception as e:  # noqa: BLE001
+            closed, err = False, type(e).__name__
     r["status"] = "cancelled"; r["done"] = True
-    return {"cancelled": True, "status": "cancelled", "session_closed": closed}
+    out = {"cancelled": True, "status": "cancelled", "session_closed": closed}
+    if err:
+        out["note"] = "cancelled, but closing the browser session failed (" + err + ")"
+    return out
 
 
 @app.post("/api/confirm")
@@ -399,7 +519,13 @@ def api_confirm(body: ConfirmIn):
                             "reason": f"run status is {r.get('status')!r} / verified={(r.get('verification') or {}).get('verified')}; needs verified review_ready"})
     if (r.get("task_type") or "quest") != "quest":
         return JSONResponse(status_code=409, content={"confirmed": False, "reason": "booking is only wired for the Quest flow; stopping at review"})
-    res = confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)     # traced wrapper takes one arg
+    try:
+        res = confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)     # traced wrapper takes one arg
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse(status_code=200, content={"confirmed": False, "status": "failed",
+                            "note": "Confirm failed before booking: " + type(e).__name__ + ": " + str(e)[:160], "error": type(e).__name__})
+    if not isinstance(res, dict):
+        res = {"confirmed": False, "status": "failed", "note": "unexpected confirm result"}
     if res.get("confirmed"):
         r["status"] = "confirmed"
         r["confirmation"] = {k: res.get(k) for k in ("confirmation_number", "links")}
@@ -431,8 +557,7 @@ async def api_transcribe(audio: UploadFile = File(...), language: str = Form("au
     code = planner.norm_code(language)
     if code:      # a locked session pins the language and says so in the prompt
         form["language"] = code
-        form["prompt"] = (f"The speaker is talking in {LANG_NAMES.get(code, code)}, possibly with a few English words "
-                          "(place names, numbers). Write it in that language.")
+        form["prompt"] = langlock.stt_prompt(code)
     else:
         form["prompt"] = STT_PROMPT      # auto: detect any language, with a hint
     async with httpx.AsyncClient(timeout=60) as c:
@@ -485,11 +610,8 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     code = planner.norm_code(body.language) if (body and body.lock) else None
     rule, tr_cfg = REALTIME_LANG_RULE, {"model": "gpt-4o-mini-transcribe", "prompt": STT_PROMPT}
     if code:
-        nm = LANG_NAMES.get(code, code)
-        rule = (f"The user locked the language to {nm}. Understand and reply ONLY in {nm} (they may use a few English words such as place "
-                "names). Do not detect or switch languages.")
-        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code,
-                  "prompt": f"The speaker is talking in {nm}, possibly with a few English words. Write it in {nm}."}
+        rule = langlock.realtime_rule(code)
+        tr_cfg = {"model": "gpt-4o-mini-transcribe", "language": code, "prompt": langlock.stt_prompt(code)}
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
@@ -501,4 +623,12 @@ async def api_realtime_session(body: RealtimeIn | None = None):
         return JSONResponse(status_code=502, content={"error": "client_secrets failed", "status": r.status_code,
                                                       "detail": r.text[:300]})
     d = r.json()
-    return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL}
+    return {"value": d.get("value"), "expires_at": d.get("expires_at"), "model": REALTIME_MODEL,
+            "greeting": langlock.greeting(code) if code else None, "language": code}
+
+
+@app.get("/api/greeting")
+def api_greeting(language: str = "auto"):
+    """Per-language greeting for a locked session (the page and the Realtime voice use the same text)."""
+    code = planner.norm_code(language)
+    return {"language": code, "locked": bool(code), "text": langlock.greeting(code) if code else None}

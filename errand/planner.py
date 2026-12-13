@@ -10,7 +10,7 @@ Returns {intent, language, task_type, required_fields, collected, missing_fields
 intent: smalltalk | need_task | collecting | ready | confirm | unsafe
 """
 from __future__ import annotations
-import logging
+import logging, os
 import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
@@ -438,7 +438,7 @@ def fake_profile(vals: dict) -> dict:
         city = city or c2
         zipc = z
     prof = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
-            "email": "test@example.com", "insurance": "bring card to appointment",
+            "email": (os.getenv("PRIMITIVE_INBOX") or "test@example.com") if os.getenv("DEMO") == "1" else "test@example.com", "insurance": "bring card to appointment",
             "phone": f"{area}5550100" if area != "555" else "5555550100",
             "address": addr, "license_number": "X0000001", "id_number": "X0000001", "case_number": "TEST-0001"}
     if city:
@@ -532,7 +532,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
 
     def _call_llm():
         return llm({"utterances": utterances, "collected": vals, "task_type": task_type, "language": lang,
-                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type)})
+                    "asked_field": _asked(task_type, vals, demo), "review_pending": bool(ready_before and task_type),
+                    "lock": hint if (lock_lang and hint) else None})
 
     def _call_safety():
         try:
@@ -690,7 +691,16 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         for f in ("date_window", "time_of_day", "service"):
             if f in req and not str(vals.get(f) or "").strip():
                 vals[f] = SLOT_DEFAULTS[f]; out.setdefault("defaulted", []).append(f)
+    if demo and tt in ("quest", "dmv", "passport"):
+        # location is ONE slot: a given ZIP fills the city (and a given city fills the ZIP), so neither half is asked again
+        z5 = str(vals.get("zip") or "").strip()
+        if re.fullmatch(r"\d{5}", z5) and not str(vals.get("city") or "").strip() and z5[:3] in ZIP_AREA:
+            vals["city"] = ZIP_AREA[z5[:3]][0]; out.setdefault("filled_from_zip", []).append("city")
+        if str(vals.get("city") or "").strip() and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
+            _table_zip()
     missing = [f for f in req if not str(vals.get(f) or "").strip()]
+    if demo and tt in ("quest", "dmv", "passport") and (str(vals.get("zip") or "").strip() or str(vals.get("city") or "").strip()):
+        missing = [f for f in missing if f not in ("zip", "city")]      # location already given: never ask for it again
     gave_up = [f for f in missing if ask_n.get(f, 0) >= 2]
     domains, start = _domains_for(tt, vals, ex.get("allowed_domains"), " ".join(str(u) for u in utterances))
     if tt not in ALLOWED_TASKS:

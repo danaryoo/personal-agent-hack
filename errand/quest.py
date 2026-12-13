@@ -346,11 +346,11 @@ CONF_NUM_RE = re.compile(r"(?:confirmation|reference|appointment)\s*(?:number|no
 def confirm_quest(session_id: str, run_id: str, runs_dir: str | None = None) -> dict:
     """Gate 2, after the user's verified yes. Re-attaches to the review session and clicks Quest's Confirm once.
     Only called by engine.confirm_errand (needs ERRAND_ALLOW_CONFIRM=1). Stops (no click) if a card/payment field or a price shows."""
-    from notte_sdk.endpoints.sessions import RemoteSession
+    from .engine import attach_session
     log = StepLog(run_id)
     pol = Policy("quest", run_id)
     out = {"status": "failed", "confirmed": False, "confirmation_number": None, "confirmation_text": None, "screenshot": None, "links": []}
-    session = RemoteSession(session_id=session_id)
+    session = attach_session(session_id)
 
     def read(target):
         d = pol.check("evaluate_js", target)

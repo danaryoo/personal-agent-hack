@@ -82,7 +82,7 @@ def date_range(date_window):
 
 
 FAKE_PATIENT = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
-                "phone": "5555550123", "email": "test@example.com"}   # no default location: comes from the plan
+                "phone": "5555550123", "email": (os.getenv("PRIMITIVE_INBOX") or "test@example.com") if os.getenv("DEMO") == "1" else "test@example.com"}   # no default location: comes from the plan
 
 
 def policy_probes(pol: P.Policy, log: StepLog) -> None:
@@ -286,11 +286,18 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     return out
 
 
+def attach_session(session_id: str):
+    """Re-attach to a session that is still open (the review session kept open for Confirm/Cancel).
+    Public SDK path: NotteClient().Session is a partial that supplies the sessions client; building
+    RemoteSession(session_id=...) directly raises "SessionsClient is required"."""
+    from notte_sdk import NotteClient
+    return NotteClient().Session(session_id=session_id)
+
+
 def cancel_errand(session_ref: str) -> bool:
     """User said no at review: close the Notte session. Never clicks anything."""
     try:
-        from notte_sdk.endpoints.sessions import RemoteSession
-        RemoteSession(session_id=session_ref).stop()
+        attach_session(session_ref).stop()
         return True
     except Exception:  # noqa: BLE001
         return False
