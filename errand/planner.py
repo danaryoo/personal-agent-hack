@@ -15,7 +15,7 @@ import re
 from datetime import date, timedelta
 from urllib.parse import quote, urlparse
 
-from .normalize import dob, latin, phone
+from .normalize import dob, latin, phone, spoken_digits
 from .policy import ALLOWED_TASKS, clean_domains
 
 GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
@@ -471,7 +471,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
               asked_counts: dict | None = None, required_prev: list | None = None, demo: bool = False, safety=None, locate=None,
               script_hint: str | None = None, lock_lang: bool = False, english=None) -> dict:
     """translate(text_en, lang, sample) -> text in lang (model). Fixed strings are only fallbacks."""
-    utterances = [u for u in (utterances or []) if (u or "").strip()]
+    utterances = [spoken_digits(u) for u in (utterances or []) if (u or "").strip()]
     last = utterances[-1] if utterances else ""
     alltext = " \n".join(utterances)
     hint = norm_code(language)
@@ -576,6 +576,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         out["script"] = out.get("script") or _script(); return out
     kw = keyword_task(alltext)
     tt = task_type or ex.get("task_type") or kw
+    if tt == "generic" and kw in ERRAND_TYPES:
+        tt = kw                                   # a later "blood test" or "Quest" beats an earlier vague guess
     if tt in (None, "none", "unclear"):
         tt = None
     if tt is None:
@@ -733,7 +735,7 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
     if tt not in ALLOWED_TASKS:
         domains = clean_domains(domains)          # same vetting as Policy(domains=...) so we never promise a site it rejects
         if not domains and (tt == "generic" or (tt == "store_hours" and str(vals.get("place") or "").strip())):
-            out.update(task_type=tt, collected=vals, intent="unsupported", ready=False, say=loc(NO_SITE)); return out
+            out.update(task_type=None, collected=vals, intent="unsupported", ready=False, say=loc(NO_SITE)); return out   # not remembered
     out.update(task_type=tt, collected=vals, required_fields=req, missing_fields=missing, allowed_domains=domains,
                start_url=start)
     if gave_up:

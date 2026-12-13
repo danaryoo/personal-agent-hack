@@ -66,3 +66,22 @@ def phone(value) -> str | None:
 
 
 FORM_FIELDS = {"dob": dob, "sex": sex, "phone": phone}
+
+
+# ZIP codes and phone numbers are often heard as words: "nueve cuatro uno uno siete"
+_WORDS = {"zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+          "cero": 0, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6, "siete": 7, "ocho": 8, "nueve": 9,
+          "ਸਿਫ਼ਰ": 0, "ਜ਼ੀਰੋ": 0, "ਇੱਕ": 1, "ਦੋ": 2, "ਤਿੰਨ": 3, "ਚਾਰ": 4, "ਪੰਜ": 5, "ਛੇ": 6, "ਸੱਤ": 7, "ਅੱਠ": 8, "ਨੌਂ": 9, "ਨੌ": 9,
+          "영": 0, "공": 0, "일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9}
+_WORDS = {unicodedata.normalize("NFC", k): v for k, v in _WORDS.items()}
+_ONE = "(?:" + "|".join(sorted(map(re.escape, _WORDS), key=len, reverse=True)) + r"|\d+)"
+_END = r"(?![^\s,.\-!?।])"                               # a whole word, not the start of a longer one
+_RUN = re.compile(rf"(?<![^\s,.\-¿¡]){_ONE}{_END}(?:[\s,.\-]+{_ONE}{_END}){{2,}}", re.I)
+
+
+def spoken_digits(text: str) -> str:
+    """Join three or more digit words (or digits) in a row into one number; leave everything else alone."""
+    def join(m):
+        parts = re.findall(r"[^\s,.\-]+", m.group(0))
+        return "".join(p if p.isdigit() else str(_WORDS[p.lower()]) for p in parts)
+    return _RUN.sub(join, unicodedata.normalize("NFC", str(text or "")))

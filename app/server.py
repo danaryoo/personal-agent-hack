@@ -641,7 +641,11 @@ async def api_realtime_session(body: RealtimeIn | None = None):
     cfg = {"session": {"type": "realtime", "model": REALTIME_MODEL, "instructions": rule,
                        "audio": {"output": {"voice": os.getenv("REALTIME_VOICE", "marin")},
                                  "input": {"transcription": tr_cfg,
-                                           "turn_detection": {"type": "server_vad", "create_response": True}}}}}
+                                           # less eager than the defaults (0.5 / 500 ms): a noisy room kept triggering turns
+                                           "turn_detection": {"type": "server_vad", "create_response": True,
+                                                              "threshold": float(os.getenv("VAD_THRESHOLD", "0.8")),
+                                                              "silence_duration_ms": int(os.getenv("VAD_SILENCE_MS", "800"))},
+                                           "noise_reduction": {"type": os.getenv("NOISE_REDUCTION", "far_field")}}}}}
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post("https://api.openai.com/v1/realtime/client_secrets",
                          headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, json=cfg)
