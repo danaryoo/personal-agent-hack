@@ -4,30 +4,43 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from . import engine
+from errand import run_errand, confirm_errand
 
 load_dotenv()
 app = FastAPI(title="Voice Errand Agent")
 ROOT = os.path.dirname(os.path.dirname(__file__))
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "static")), name="static")
 
+
 class ErrandIn(BaseModel):
-    request: str
-    lang: str = "en"
-    use_playbook: bool = True
+    task: str
+    language: str = "en"
+    patient: dict = {}
+    use_playbook: bool = False
+
 
 class ConfirmIn(BaseModel):
-    run_id: str
+    session_ref: str
     spoken_yes: bool
 
+
 @app.get("/")
-def index(): return FileResponse(os.path.join(ROOT, "static", "index.html"))
+def index():
+    return FileResponse(os.path.join(ROOT, "static", "index.html"))
+
 
 @app.get("/api/health")
-def health(): return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY"))}
+def health():
+    return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY"))}
+
 
 @app.post("/api/errand")
-def run_errand(body: ErrandIn): return engine.errand(body.request, body.lang, body.use_playbook).to_dict()
+def api_errand(body: ErrandIn):
+    return run_errand(body.task, body.patient, body.language, {} if body.use_playbook else None)
+
 
 @app.post("/api/confirm")
-def confirm(body: ConfirmIn): return engine.confirm_on_yes(body.run_id, body.spoken_yes)
+def api_confirm(body: ConfirmIn):
+    if not body.spoken_yes:
+        return {"confirmed": False, "note": "no spoken yes"}
+    return confirm_errand(body.session_ref)
