@@ -6,9 +6,10 @@ GET  /api/run/{id}                                   -> {status, steps, review_d
 GET  /api/run/{id}/events                            -> SSE stream of step records, then a final "done" event
 POST /api/confirm  {run_id, yes}                     -> gate 2: spoken/tapped yes at review (Confirm disabled in dev)
 """
-import asyncio, json, os, threading, uuid
+import asyncio, json, os, re, threading, uuid
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from dotenv import load_dotenv
@@ -20,6 +21,8 @@ from errand.policy import classify_task, ALLOWED_TASKS
 load_dotenv()
 app = FastAPI(title="Voice Errand Agent")
 ROOT = os.path.dirname(os.path.dirname(__file__))
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
+                   allow_methods=["*"], allow_headers=["*"])
 app.mount("/static", StaticFiles(directory=os.path.join(ROOT, "static")), name="static")
 RUNS: dict[str, dict] = {}
 
@@ -56,7 +59,7 @@ class RunIn(BaseModel):
 
 class ConfirmIn(BaseModel):
     run_id: str
-    yes: bool
+    yes: bool | None = None
 
 
 @app.get("/")
@@ -69,9 +72,64 @@ def health():
     return {"ok": True, "openai_key": bool(os.getenv("OPENAI_API_KEY")), "tasks": sorted(ALLOWED_TASKS)}
 
 
+PLAN_MODEL = os.getenv("PLAN_MODEL", "gpt-4o-mini")
+PLAN_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["task_type", "restatement", "date_window", "time_of_day", "language", "task_english"],
+    "properties": {
+        "task_type": {"type": "string", "enum": ["quest", "dmv", "passport", "unsupported"]},
+        "restatement": {"type": "string"},
+        "date_window": {"type": ["string", "null"], "enum": ["next week", "tomorrow", None]},
+        "time_of_day": {"type": ["string", "null"], "enum": ["morning", "afternoon", "evening", None]},
+        "language": {"type": "string", "enum": ["en", "es", "pa"]},
+        "task_english": {"type": "string"},
+    },
+}
+PLAN_SYS = ("You turn a spoken request into a structured errand. Rules: "
+            "1) language = the language the TRANSCRIPT is written/spoken in: 'es' for Spanish, 'pa' for Punjabi, 'en' for English. "
+            "2) restatement = one or two short, warm, simple sentences written IN THAT SAME LANGUAGE (Spanish for es, Punjabi in Gurmukhi for pa, English for en) "
+            "saying what you will book and that you will stop and ask before confirming; if unsupported, say kindly in that language what you can help with "
+            "(blood test, DMV or passport appointments). "
+            "3) task_type: quest = blood test / lab work; dmv = CA DMV appointment; passport = passport appointment; otherwise unsupported. "
+            "4) date_window: 'next week', 'tomorrow', or null if not stated. 5) time_of_day: morning/afternoon/evening or null. "
+            "6) task_english: short English task text. Today is {today}.")
+
+
+def _plan_openai(transcript: str, language: str) -> dict | None:
+    key = os.getenv("OPENAI_API_KEY")
+    if not key:
+        return None
+    import datetime, httpx
+    r = httpx.post("https://api.openai.com/v1/chat/completions", timeout=30,
+                   headers={"Authorization": "Bearer " + key},
+                   json={"model": PLAN_MODEL, "temperature": 0,
+                         "messages": [{"role": "system", "content": PLAN_SYS.format(today=datetime.date.today().isoformat())},
+                                      {"role": "user", "content": f"language hint: {language}\ntranscript: {transcript}"}],
+                         "response_format": {"type": "json_schema",
+                                             "json_schema": {"name": "plan", "strict": True, "schema": PLAN_SCHEMA}}})
+    r.raise_for_status()
+    return json.loads(r.json()["choices"][0]["message"]["content"])
+
+
 @app.post("/api/plan")
 def api_plan(body: PlanIn):
-    # TODO: OpenAI structured extraction when OPENAI_API_KEY is set; keyword stub for now.
+    try:
+        o = _plan_openai(body.transcript, body.language)
+    except Exception as e:  # noqa: BLE001
+        o = None
+        err = str(e)[:200]
+    if o:
+        if re.search(r"[\u0a00-\u0a7f]", body.transcript):
+            o["language"] = "pa"
+        tt = o["task_type"] if o["task_type"] in ALLOWED_TASKS else None
+        prefs = {"date_window": o["date_window"], "time_of_day": o["time_of_day"]}
+        task = o["task_english"] or body.transcript
+        if tt == "quest" and not classify_task(task):
+            task = "bloodwork appointment: " + task
+        return {"restatement": o["restatement"],
+                "fields": {"task_type": tt, "task": task, "transcript": body.transcript, "language": o["language"],
+                           "preferences": prefs, "allowed": tt is not None},
+                "planner": PLAN_MODEL}
     tt = classify_task(body.transcript)
     prefs = parse_preferences(body.transcript)
     label = ALLOWED_TASKS.get(tt, {}).get("label", "errand")
@@ -107,11 +165,41 @@ def api_run(body: RunIn):
     return {"run_id": run_id}
 
 
+SAY = {
+    "en": {"running": "Working on it, step {n}: {what}.", "review_ready": "I reached the review screen: {test} at {loc}, {date} at {time}. Should I confirm? Say yes or no.",
+           "failed": "Sorry, that did not work: {err}.", "blocked": "I can't do that one: {err}.", "cancelled": "Okay, I cancelled it.",
+           "confirmed": "Done, it is confirmed."},
+    "es": {"running": "Estoy trabajando, paso {n}: {what}.", "review_ready": "Llegué a la pantalla de revisión: {test} en {loc}, el {date} a las {time}. ¿Confirmo? Diga sí o no.",
+           "failed": "Lo siento, no funcionó: {err}.", "blocked": "No puedo hacer eso: {err}.", "cancelled": "Está bien, lo cancelé.",
+           "confirmed": "Listo, está confirmado."},
+    "pa": {"running": "ਮੈਂ ਕੰਮ ਕਰ ਰਿਹਾ ਹਾਂ, ਕਦਮ {n}: {what}।",
+           "review_ready": "ਮੈਂ ਜਾਂਚ ਵਾਲੇ ਪੰਨੇ ਤੱਕ ਪਹੁੰਚ ਗਿਆ ਹਾਂ: {test}, {loc}, {date}, {time}। ਕੀ ਮੈਂ ਪੱਕਾ ਕਰਾਂ? ਹਾਂ ਜਾਂ ਨਹੀਂ ਕਹੋ।",
+           "failed": "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਨਹੀਂ ਹੋਇਆ: {err}।", "blocked": "ਮੈਂ ਇਹ ਨਹੀਂ ਕਰ ਸਕਦਾ: {err}।",
+           "cancelled": "ਠੀਕ ਹੈ, ਮੈਂ ਰੱਦ ਕਰ ਦਿੱਤਾ।", "confirmed": "ਹੋ ਗਿਆ, ਪੱਕਾ ਹੈ।"},
+}
+
+
+def _say(r: dict) -> str:
+    lang = (r.get("fields") or {}).get("language", "en")
+    t = SAY.get(lang, SAY["en"])
+    st = r.get("status", "running")
+    steps = r.get("steps") or []
+    rd = r.get("review_details") or {}
+    if st == "running":
+        last = next((x for x in reversed(steps) if x.get("action") not in ("evaluate_js",)), None)
+        return t["running"].format(n=len(steps), what=(last or {}).get("target", "starting")[:40])
+    return t.get(st, t["failed"]).format(test=rd.get("test", ""), loc=rd.get("location", "").replace("Quest Diagnostics - ", "Quest "),
+                                         date=rd.get("date", ""), time=rd.get("time", ""), err=r.get("error", ""))
+
+
 @app.get("/api/run/{run_id}")
-def api_get(run_id: str):
-    if run_id not in RUNS:
+def api_get(run_id: str, steps: bool = True):
+    r = RUNS.get(run_id)
+    if r is None:
         raise HTTPException(404)
-    return RUNS[run_id]
+    out = {k: v for k, v in r.items() if steps or k != "steps"}   # in-memory only: no Notte/LLM calls
+    out["say"] = _say(r)
+    return out
 
 
 @app.get("/api/run/{run_id}/events")
@@ -139,9 +227,9 @@ def api_confirm(body: ConfirmIn):
     r = RUNS.get(body.run_id)
     if not r:
         raise HTTPException(404)
-    if not body.yes:
-        r["status"] = "cancelled"
-        return {"confirmed": False, "status": "cancelled"}
-    if r.get("status") != "review_ready":
-        return {"confirmed": False, "note": "run is not verified review_ready"}
+    if body.yes is not True:
+        return JSONResponse(status_code=409, content={"confirmed": False, "reason": "explicit yes: true required"})
+    if r.get("status") != "review_ready" or not (r.get("verification") or {}).get("verified"):
+        return JSONResponse(status_code=409, content={"confirmed": False,
+                            "reason": f"run status is {r.get('status')!r} / verified={(r.get('verification') or {}).get('verified')}; needs verified review_ready"})
     return confirm_errand(r.get("metrics", {}).get("notte_session_id") or body.run_id)
