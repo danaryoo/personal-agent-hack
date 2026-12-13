@@ -34,5 +34,7 @@ def install(app, runs: dict) -> None:
         metrics = r.get("metrics") or {}
         return {"run": {**{k: r.get(k) for k in keys}, "steps": list(r.get("steps") or []),
                         "sandbox": (metrics.get("sandbox") or {}).get("runtime"),
-                        "total_ms": metrics.get("total_ms"),
+                        "total_ms": metrics.get("total_ms"), "task_type": r.get("task_type"),
+                        "notte_action_count": metrics.get("notte_action_count"),
+                        "retries": metrics.get("retries"), "failed_steps": metrics.get("failed_steps"),
                         "viewer_url": live.VIEWERS.get(run_id) or metrics.get("notte_viewer_url")}}

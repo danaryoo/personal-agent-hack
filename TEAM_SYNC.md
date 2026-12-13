@@ -289,3 +289,5 @@ Also changed:
 - 2026-12-13 12:55 PT (danaryoo): eval rerun on danaryoo's Mac (host, no sandbox) after the replay fix. Run 1: 3/3 verified. Run 2: 2/3; C3 hit the 240 s run timeout after date-picker clicks timed out. Averages are 107.8 s vs 108.2 s, so this set shows no speed-up (C1 run1 also took 219 s).
 
 - 2026-12-13 ~1:25 PM PT (danaryoo): optional WhatsApp notice via Photon (`learning/notify.py`) when a quest/dmv/passport run reaches review_ready, in the request's language. Off unless `PHOTON_PROJECT_ID`, `PHOTON_API_KEY`, `PHOTON_AGENT_ID`, `PHOTON_SPACE_ID` are set in `.env`; no API or UI change. Merged `harry/any-task` (78e55ef) and `main` into `dana/any-task-support`; 34/34 tests pass, live sandboxed Quest run verified (41 s).
+
+- 2026-12-13 (danaryoo, for Harry): small change in your `static/test.html`, text only. The page now starts in English (it still switches to the detected language), shows a rotating "Let's make an appointment" in EN/ES/PA, and the voice greeting mixes the three instead of leading with Punjabi. No tool, poll or gate logic changed.

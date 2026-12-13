@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pa"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
@@ -85,13 +85,13 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
 @media (prefers-reduced-motion:reduce){#tapHint.flash{animation:none}}
 </style></head>
 <body><div id="app">
-<div id="top"><h1 id="title">ਕੰਮ ਵਾਲਾ ਏਜੰਟ</h1></div>
+<div id="top"><h1 id="title">Errand agent</h1></div>
 
 <main id="stage">
 <!-- LIVE VOICE (Realtime) -->
 <section id="liveMode">
   <div id="orbwrap"><canvas id="orb" aria-hidden="true"></canvas><button id="talk" class="bigbtn-orb" aria-label="Talk to agent">📞 Talk to agent</button></div>
-  <div id="tapHint"><b>Tap to talk</b><span>ਗੱਲ ਕਰਨ ਲਈ ਦਬਾਓ</span></div>
+  <div id="tapHint"><b>Tap to talk</b><span id="invite" lang="en">Let's make an appointment</span></div>
   <div id="statusPill"><span class="dot"></span><span id="liveState"></span></div>
   <audio id="remoteAudio" autoplay playsinline></audio>
 </section>
@@ -104,10 +104,10 @@ body.backup #sheet{flex:1 1 auto;max-height:none}
 
 <div id="sheet">
 <p class="hide" id="log"></p>
-<div class="card hide" id="chatCard"><div class="muted" id="chatL">ਗੱਲਬਾਤ</div><div id="chat"></div></div>
+<div class="card hide" id="chatCard"><div class="muted" id="chatL">Conversation</div><div id="chat"></div></div>
 <!-- BACKUP: push-to-talk -->
 <section id="backupMode" class="hide">
-  <button id="mic" class="bigbtn">🎙️ ਬੋਲੋ</button>
+  <button id="mic" class="bigbtn">🎙️ Talk</button>
   <div class="muted" id="micHint"></div>
   <div class="row hide"><input type="text" id="txt" placeholder=""><button id="send">➤</button></div>
   <section id="planBox" class="card hide">
@@ -150,7 +150,7 @@ const T = {
 };
 for (const k in T) T[k].talk = "📞 Talk to agent";   // one flow, no language picker: language is auto-detected
 const YES = /^\s*(yes|yeah|yep|sí|si|claro|haan|hanji|ਹਾਂ|ਹਾਂਜੀ)\b/i;
-let lang = "pa", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
+let lang = "en", plan = null, runId = null, rec = null, chunks = [], recording = false, gate = null, backup = false;
 const $ = id => document.getElementById(id);
 const STUB = new URLSearchParams(location.search).get("stub") === "1";   // /test?stub=1 -> fake data, no Notte
 if (new URLSearchParams(location.search).has("debug")) $("log").classList.remove("hide");
@@ -328,7 +328,7 @@ async function onEvent(ev){
   window.__events.push({rt: ev.type});
   switch (ev.type) {
     case "session.created": case "session.updated":
-      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Greet the user warmly in one short sentence, Punjabi first then English, like 'Sat Sri Akal! Hello, how can I help you today?'. Then listen and reply in whatever language they speak. Do not mention any task yet."}}); } break;
+      if (!greeted) { greeted = true; requestResponse({response:{instructions: "Greet the user warmly and briefly in a mix of languages, like 'Hello! Hola! Sat Sri Akal! Let\'s make an appointment.' Do not name any language. Then listen and reply in whatever language they speak. Do not mention any task yet."}}); } break;
     case "conversation.item.input_audio_transcription.completed": case "conversation.item.input_audio_transcription.delta":
       if (ev.transcript) lastUserText = ev.transcript; if (ev.transcript || ev.delta) chat("user", ev.transcript || ev.delta, ev.item_id); break;
     case "response.output_audio_transcript.delta": case "response.audio_transcript.delta":
@@ -433,7 +433,12 @@ async function confirmYes(){
 }
 $("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
 $("noBtn").onclick = () => { gate = null; $("final").classList.remove("hide"); $("final").textContent = T[lang].cancelled; if (!rtOn) speak(T[lang].cancelled); };
-setLang("pa");
+setLang("en");
+// the invitation cycles through the languages the agent speaks
+const INVITES = [["en", "Let's make an appointment"], ["es", "Hagamos una cita"], ["pa", "ਆਓ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰੀਏ"]];
+let invite = 0;
+setInterval(() => { invite = (invite + 1) % INVITES.length; const [code, text] = INVITES[invite];
+  $("invite").lang = code; $("invite").textContent = text; }, 2500);
 </script>
 <script>
 // ===== Voice UI layer (presentation only): audio-reactive orb + bottom bar. No tool/poll/gate logic here. =====
