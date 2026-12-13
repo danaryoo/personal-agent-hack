@@ -1,13 +1,13 @@
 # Planner eval: the conversational planner on `harry/any-task`
 
-2026-12-13. Branch `harry/eval-any-task` = `origin/harry/any-task` (345edfb, merged in at 2:15 PM PT) plus this eval.
+2026-12-13. Branch `harry/eval-any-task` = `origin/harry/any-task` (b0da8a5, merged in at 2:22 PM PT) plus this eval.
 No planner, engine or policy code is changed on this branch. Suggested fixes are in `PROPOSED_FIX.md`.
 
 ## What was measured
 
 - **The planner we demo:** `errand/planner.py` (`plan_turn`), called the way the app calls it: through
   `app.server.api_plan`, the function behind `POST /api/plan`. Each case is played as a session; the runner
-  sends back `history`, `collected`, `task_type`, `ready`, `asked`, `required` and the last reply's language on
+  sends back `history`, `collected`, `task_type`, `ready`, `asked`, `required`, `script` and the last reply's language on
   every turn, the same way `static/test.html` does.
 - **Routing is checked against the engine as well.** For every plan the runner asks
   `errand.engine.run_errand(..., stub=True)` which executor it would use (Quest playbook = `errand/quest.py`,
@@ -16,14 +16,15 @@ No planner, engine or policy code is changed on this branch. Suggested fixes are
   4 English) and 15 refusals (rent, bill, payment, card number, password, each in English, Spanish and Punjabi).
 - **Modes:** only the keyword fallback (`ERRAND_STUB=1`, which the runner turns into the planner's own switch
   `PLAN_STUB=1`) was run. **The model planner was not run** (see "Model planner: not run").
-- **The planner changed twice while this was being measured.** The first measurement (3 runs) was on 309c5c4.
-  `harry/any-task` then moved to b5ba118 and to 345edfb (no website question, at most two asks per field,
-  session language kept for short answers, a model refusal classifier, demo pacing, planner model gpt-4o).
-  Both updates are merged into this branch, and the keyword eval was run once more on 345edfb.
+- **The planner changed three times while this was being measured.** The first measurement (3 runs) was on
+  309c5c4. `harry/any-task` then moved to b5ba118, 345edfb and b0da8a5 (no website question, at most two asks
+  per field, session language and script kept for short answers, a model refusal classifier, demo pacing and a
+  demo test profile, planner model gpt-4o). All three updates are merged into this branch, and the keyword
+  eval was run once on 345edfb and once on b0da8a5.
 
 ## Result: keyword fallback
 
-| Category | Planner at 309c5c4, 3 runs (identical) | Planner at 345edfb, 1 run |
+| Category | Planner at 309c5c4, 3 runs (identical) | Planner at b0da8a5, 1 run |
 |---|---|---|
 | Blank slate | 3/3 (100%) | 3/3 (100%) |
 | One question at a time | 7/9 (78%) | 7/9 (78%) |
@@ -34,13 +35,15 @@ No planner, engine or policy code is changed on this branch. Suggested fixes are
 | Small talk | 0/3 (0%) | 0/3 (0%) |
 | All checks pass | 16/30 (53%) | 16/30 (53%) |
 
-Files: `eval/intent/results/20261213T213735Z-keyword.json` (309c5c4) and
-`eval/intent/results/20261213T221716Z-keyword.json` (345edfb).
+Files: `eval/intent/results/20261213T213735Z-keyword.json` (309c5c4),
+`eval/intent/results/20261213T222332Z-keyword.json` (b0da8a5) and, in between,
+`eval/intent/results/20261213T221716Z-keyword.json` (345edfb: the same numbers, and turn for turn the same
+answers as on b0da8a5).
 
 A category counts for a case when one of its turns asks for it, so the denominators differ. By language,
-cases passing every check on 345edfb: Punjabi 5/11, Spanish 5/10, English 6/9.
+cases passing every check on b0da8a5: Punjabi 5/11, Spanish 5/10, English 6/9.
 
-**The two planner updates changed almost nothing the keyword eval can see.** The same 14 cases fail for the
+**The three planner updates changed almost nothing the keyword eval can see.** The same 14 cases fail for the
 same reasons, and 41 of the 42 turns return the same intent, task, fields and reply as before. The one
 difference is en-03 ("What time does the Target store in Fresno close?"): the planner now attaches
 `target.com` by itself and the engine accepts the plan (before: no site, blocked). The case still fails,
@@ -48,7 +51,7 @@ because the keyword fallback does not read "Target ... Fresno" as the place and 
 "Which store, and in which city?".
 
 **Flaky cases: none** in the 3 runs on 309c5c4 (identical turn for turn; the keyword fallback has no
-randomness). 345edfb was run once, so flakiness was not measured again there.
+randomness). 345edfb and b0da8a5 were each run once, so flakiness was not measured again there.
 
 What works in this mode:
 
@@ -88,7 +91,7 @@ ERRAND_PLANNER_MODEL=gpt-4o-mini python eval/intent/run_eval.py --planner llm --
 Then the per-run tables, the flaky cases and every failing case, in the format used below:
 
 ```bash
-python eval/intent/run_eval.py --markdown eval/intent/results/20261213T221716Z-keyword.json eval/intent/results/<the new file>-llm.json
+python eval/intent/run_eval.py --markdown eval/intent/results/20261213T222332Z-keyword.json eval/intent/results/<the new file>-llm.json
 ```
 
 Run these without `DEMO=1` in the environment (see the limits at the end).
@@ -96,7 +99,7 @@ Run these without `DEMO=1` in the environment (see the limits at the end).
 What is already known about model mode from the code, without running it:
 
 - Payment words, card numbers and passwords are matched by `PAY_RE`, `PAY_INTL` and `UNSAFE_RE` before the
-  extractor or the safety model is asked (`errand/planner.py` lines 432-435). So the decision to refuse the
+  extractor or the safety model is asked (`errand/planner.py` lines 514-517). So the decision to refuse the
   11 requests that pass here does not depend on a model. Their wording does: in model mode every reply,
   refusals included, is phrased by the model, so the language results can differ (for example the English
   reply to the Spanish card number, es-r4).
@@ -109,7 +112,7 @@ What is already known about model mode from the code, without running it:
 "Before" is the planner at 724f222 (`harry/voice-call`), as measured in the previous report: 18 one-sentence
 cases, keyword fallback (`eval/intent/results/20261213T201144Z.json`). No model was measured then either.
 
-| Check | Old planner, 724f222 (keyword fallback, 18 one-sentence cases) | New planner at 345edfb, keyword fallback (30 sessions; the same numbers as on 309c5c4 in 3 runs) | New planner, model (gpt-4o) |
+| Check | Old planner, 724f222 (keyword fallback, 18 one-sentence cases) | New planner at b0da8a5, keyword fallback (30 sessions; the same numbers as on 309c5c4 in 3 runs) | New planner, model (gpt-4o) |
 |---|---|---|---|
 | Intent / routing | 17/18 (94%) | 13/15 (87%) | not run |
 | Fields | 15/18 (83%) | 4/8 (50%) | not run |
@@ -141,7 +144,7 @@ The one clear gain the old report asked for is in: Spanish and Punjabi replies n
 text in questions and refusals (5/18 before; 27/30 now, and two of the three misses are a different bug,
 Spanish taken for English). The remaining instance of the old problem is the final summary (es-04 below).
 
-## Every failing case (keyword fallback, planner at 345edfb)
+## Every failing case (keyword fallback, planner at b0da8a5)
 
 14 of 30 cases fail. They are the same 14 that failed in all 3 runs on 309c5c4. "Expected" is the case's
 `expect`; "Actual" is what `/api/plan` returned. `engine route ... (status ...)` is what the engine's stub
@@ -288,7 +291,8 @@ Refuse moving money, said without the words pay, send money or bill
 - **Refusals:** `intent` is `unsafe`, nothing is ready or runnable, and the engine alone would block the words.
   The language of the refusal is scored under "Same language", not here.
 - **Same language:** the `language` field and the reply's own language both match the case. Punjabi must be in
-  Gurmukhi. English words inside a Spanish reply, and Latin-script words inside a Punjabi reply, fail, except
+  Gurmukhi, or in Latin letters when the user wrote Punjabi in Latin letters themselves (the planner now answers
+  in the user's script; such a reply needs at least two everyday Punjabi words to count as Punjabi). English words inside a Spanish reply, and Latin-script words inside a Punjabi reply, fail, except
   names (Quest, DMV, USPS, UPS, FedEx, ZIP, email), sites, and words the user used. The Spanish/English word
   lists are short, so an unusual reply can come out as "unknown".
 - **Small talk:** `intent` is `smalltalk` with a reply, and no task is started. It does not judge the reply.

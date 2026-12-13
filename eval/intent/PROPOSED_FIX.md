@@ -4,11 +4,11 @@ Nothing under `errand/` is changed on this branch. These are suggestions for Kai
 `REPORT.md`. They are also written out as a patch against the planner at 309c5c4,
 `eval/intent/proposed_planner_fix.patch` (`errand/planner.py` plus one line of `tests/test_anytask.py`).
 
-> **Status at 345edfb (2:25 PM PT): the patch no longer applies.** The planner was rewritten around these
+> **Status at b0da8a5 (2:25 PM PT): the patch no longer applies.** The planner was rewritten around these
 > places twice after it was written, and `git apply --check` fails at the first hunk. The fixes themselves
-> still stand: the keyword eval on 345edfb fails the same 14 cases for the same reasons (see `REPORT.md`).
+> still stand: the keyword eval on b0da8a5 fails the same 14 cases for the same reasons (see `REPORT.md`).
 > Read the patch as a worked example of each fix and apply the ideas by hand. The checks in the next section
-> were run on 309c5c4, not on 345edfb.
+> were run on 309c5c4, not on b0da8a5.
 
 On a checkout of 309c5c4 it applies with:
 
