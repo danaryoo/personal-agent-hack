@@ -188,7 +188,7 @@ const cid = id => { if (greetPending && greetItem === null) greetItem = id; retu
 const LBL = {en: {confirm: "Confirm", cancel: "Cancel", cancelled: "Cancelled. Nothing was booked.", pick: "Choose your language"},
   es: {confirm: "Confirmar", cancel: "Cancelar", cancelled: "Cancelado. No se reservó nada.", pick: "Elige tu idioma"},
   ko: {confirm: "확인", cancel: "취소", cancelled: "취소했어요. 예약된 것은 없어요.", pick: "언어를 선택하세요"},
-  pa: {confirm: "ਪੱਕਾ ਕਰੋ", cancel: "ਰੱਦ ਕਰੋ", cancelled: "ਰੱਦ ਕੀਤਾਢ ਕੁਝ ਵੀ ਬੁੱਕ ਨਹੀਂ ਹੋਇਆਢ", pick: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ"}};
+  pa: {confirm: "ਪੱਕਾ ਕਰੋ", cancel: "ਰੱਦ ਕਰੋ", cancelled: "ਰੱਦ ਕੀਤਾ। ਕੁਝ ਵੀ ਬੁੱਕ ਨਹੀਂ ਹੋਇਆ।", pick: "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ"}};
 const LB = () => LBL[lang] || LBL.en;
 const RLBL = {en: {review: "Review screen:", test: "Test", loc: "Location", addr: "Address", d: "Date", t: "Time", page: "Page"},
   es: {review: "Pantalla de revisi\u00f3n:", test: "Prueba", loc: "Lugar", addr: "Direcci\u00f3n", d: "Fecha", t: "Hora", page: "P\u00e1gina"},
@@ -410,7 +410,7 @@ async function onEvent(ev){
 }
 
 async function startCall(){
-  $("liveState").textContent = "connecting…";
+  $("liveState").textContent = W("connecting");
   const tok = await api("/api/realtime/session", {language: LOCK || lang, lock: !!LOCK});
   if (!tok.body.value) { $("liveState").textContent = "could not start: " + JSON.stringify(tok.body).slice(0,150); return; }
   pc = new RTCPeerConnection();
@@ -418,7 +418,7 @@ async function startCall(){
   micStream = await navigator.mediaDevices.getUserMedia({audio: true});
   micStream.getTracks().forEach(t => pc.addTrack(t, micStream));
   dc = pc.createDataChannel("oai-events");
-  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = "connected"; $("talk").classList.add("on"); $("talk").textContent = TL().hang;
+  dc.onopen = () => { rtOn = true; resetPlan(); runPhase = "idle"; setPill("live"); delete $("liveState").dataset.idle; greeted = false; if (LOCK && GREET[LOCK]) chat("agent", GREET[LOCK], "greet"); $("liveState").textContent = W("connected"); $("talk").classList.add("on"); $("talk").textContent = TL().hang;
     send({type:"session.update", session:{type:"realtime", instructions: instructions(), tools: TOOLS, tool_choice:"auto",
       audio:{input:{transcription: LOCK ? {model:"gpt-4o-mini-transcribe", language: LOCK, prompt:"The speaker is talking in " + LANGS[LOCK] + ", possibly with a few English words. Write it in " + LANGS[LOCK] + "."} : {model:"gpt-4o-mini-transcribe", prompt:"Write exactly what is said, in the language spoken."}}}}}); window.__events.push({connected: true}); };
   dc.onmessage = e => { try { onEvent(JSON.parse(e.data)); } catch(err){} };
@@ -429,7 +429,7 @@ async function startCall(){
 }
 function hangup(){ rtOn = false; setPill(""); showAsk(""); try { dc && dc.close(); } catch(e){} try { pc && pc.close(); } catch(e){}
   if (micStream) micStream.getTracks().forEach(t => t.stop()); pc = dc = micStream = null;
-  $("talk").classList.remove("on"); $("talk").textContent = TL().talk; if ($("liveState").textContent === "connected") $("liveState").textContent = "ended"; }
+  $("talk").classList.remove("on"); $("talk").textContent = TL().talk; if ($("liveState").textContent === W("connected")) $("liveState").textContent = W("ended"); }
 $("talk").onclick = () => rtOn ? hangup() : startCall().catch(e => { $("liveState").textContent = "mic/connection: " + e.message; });
 
 // ================= BACKUP: push-to-talk =================
@@ -501,18 +501,30 @@ async function confirmYes(){
 $("yesBtn").onclick = () => rtOn && runId ? toolConfirm({run_id: runId, yes: true}) : confirmYes();
 $("noBtn").onclick = () => cancelRun();
 setLang("en");
+// fixed wording for the chosen language; with "Auto" it stays in English and only the invitation rotates
+const HOME = {
+  en: {tap: "Tap to talk", invite: "Let's make an appointment", connecting: "connecting…", connected: "connected", ended: "ended", trace: "View trace"},
+  es: {tap: "Toque para hablar", invite: "Hagamos una cita", connecting: "conectando…", connected: "conectado", ended: "finalizado", trace: "Ver registro"},
+  ko: {tap: "눌러서 말하기", invite: "예약을 잡아 볼까요", connecting: "연결 중…", connected: "연결됨", ended: "종료됨", trace: "기록 보기"},
+  pa: {tap: "ਗੱਲ ਕਰਨ ਲਈ ਦਬਾਓ", invite: "ਆਓ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰੀਏ", connecting: "ਜੁੜ ਰਿਹਾ ਹੈ…", connected: "ਜੁੜ ਗਿਆ", ended: "ਖ਼ਤਮ", trace: "ਰਿਕਾਰਡ ਦੇਖੋ"}};
+const W = k => (HOME[LOCK] || HOME.en)[k];
+function showHome(){ const code = HOME[LOCK] ? LOCK : "en";
+  document.querySelector("#tapHint b").textContent = W("tap"); $("talk").setAttribute("aria-label", W("tap"));
+  $("invite").textContent = W("invite"); $("invite").lang = code; $("tapHint").lang = code;
+  document.querySelectorAll(".traceLink").forEach(a => a.textContent = W("trace")); }
+
 function applyLang(code, save){
   LOCK = (code && code !== "auto") ? code : null;
   if (save !== false) localStorage.setItem("pahLang", code || "auto");
   $("langScreen").classList.add("hide"); $("langSw").classList.remove("hide");
-  setLang(LOCK || "en"); ps.lang = LOCK; window.__events.push({lang_locked: LOCK || "auto"}); }
+  setLang(LOCK || "en"); showHome(); ps.lang = LOCK; window.__events.push({lang_locked: LOCK || "auto"}); }
 document.querySelectorAll("#langScreen button").forEach(b => b.onclick = () => applyLang(b.dataset.lang));
 $("langSw").onclick = () => { if (rtOn) hangup(); $("langScreen").classList.remove("hide"); $("langSw").classList.add("hide"); };
 { const saved = localStorage.getItem("pahLang"); if (saved) applyLang(saved, false); else $("langScreen").classList.remove("hide"); }
 // the invitation cycles through languages the agent speaks
 const INVITES = [["en", "Let's make an appointment"], ["es", "Hagamos una cita"], ["pa", "ਆਓ ਅਪਾਇੰਟਮੈਂਟ ਬੁੱਕ ਕਰੀਏ"]];
 let invite = 0;
-setInterval(() => { invite = (invite + 1) % INVITES.length; const [code, text] = INVITES[invite];
+setInterval(() => { if (LOCK) return; invite = (invite + 1) % INVITES.length; const [code, text] = INVITES[invite];
   $("invite").lang = code; $("invite").textContent = text; }, 2500);
 </script>
 <script>
