@@ -6,19 +6,20 @@ target location -> Continue -> Insurance "will bring it" -> Review details -> ve
 Every Notte action is checked by the Policy BEFORE it runs and logged as one step record.
 """
 from __future__ import annotations
-import json, os, time
+import json, os, re, time
 from datetime import date, timedelta
 
 from .engine import StepLog, date_range, TIME_OF_DAY
 from .policy import Policy, PolicyViolation, PRICE
 from .verify import verify
+from .formfill import FormFiller, PaymentStop, build_field_map
 
 URL = "https://appointment.questdiagnostics.com/as-home"
 RUNS_DIR = os.getenv("ERRAND_RUNS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "runs"))
 
 DEFAULT_PLAYBOOK = {
     "site": "quest",
-    "location_contains": "Kerman South Madera",
+    "location_contains": "",   # no default: nearest location to the ZIP the user gave
     "selectors": {
         "reject_cookies": 'internal:role=button[name="Reject Cookies"i]',
         "schedule": 'button[aria-label="Schedule appointment"]',
@@ -88,24 +89,42 @@ _REVIEW_JS = """(() => { const main = document.querySelector('main') || document
   return JSON.stringify({text: main.innerText.slice(0, 2500), url: location.href}); })()"""
 
 
-def _parse_review(text: str, patient: dict) -> dict:
-    lines = [l.strip() for l in text.splitlines() if l.strip()]
+_HEADERS = ("who\u2019s visiting", "who's visiting", "reason for visiting", "location, date, and time", "insurance information",
+            "review and confirm")
 
-    def after(label, n=1):
-        for i, l in enumerate(lines):
-            if l.lower().startswith(label.lower()):
-                return [x for x in lines[i + 1:i + 1 + n] if x != "Edit"]
-        return []
-    loc = after("Location, date, and time", 7)
-    ins = after("Insurance information", 3)
-    rsn = after("Reason for visiting", 2)
-    who = after("Who\u2019s visiting", 3)
+
+def _sections(text: str) -> dict:
+    """Review page text -> {lower-cased section label: its lines}. Read by label, never by line position."""
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    secs, cur = {}, None
+    for l in lines:
+        key = l.lower()
+        if key in _HEADERS:
+            cur = key
+            secs[cur] = []
+        elif cur is not None and l not in ("Edit", "Cancel", "Confirm"):
+            secs[cur].append(l)
+    return secs
+
+
+def _parse_review(text: str, patient: dict) -> dict:
+    from .verify import DATE_RE, TIME_RE
+    secs = _sections(text)
+    get = lambda *keys: next((secs[k] for k in keys if k in secs), [])
+    loc = get("location, date, and time")
+    ins = get("insurance information")
+    rsn = get("reason for visiting")
+    who = get("who\u2019s visiting", "who's visiting")
+    di = next((k for k, l in enumerate(loc) if DATE_RE.search(l)), None)
+    ti = next((k for k, l in enumerate(loc) if TIME_RE.search(l)), None)
+    name = loc[0] if loc else ""
+    addr_lines = loc[1:di] if di is not None else loc[1:3]
     return {
         "test": rsn[0] if rsn else "",
-        "location": loc[0] if loc else "",
-        "address": ", ".join(loc[1:3]) if len(loc) > 2 else "",
-        "date": loc[3] if len(loc) > 3 else "",
-        "time": loc[4] if len(loc) > 4 else "",
+        "location": name,
+        "address": ", ".join(addr_lines),
+        "date": loc[di] if di is not None else "",
+        "time": TIME_RE.search(loc[ti]).group(1) if ti is not None else "",
         "patient_name": who[0] if who else f"{patient['first_name']} {patient['last_name']}",
         "insurance": "Patient will bring insurance card to the appointment"
                      if (ins and ins[0] == "No insurance provided") else (ins[0] if ins else ""),
@@ -175,7 +194,9 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
         log.add("policy_scan", where, True, 0, "POLICY CHECK: page price scan", d)
 
     client = NotteClient()
-    session = client.Session(proxies=True, solve_captchas=True, idle_timeout_minutes=3, max_duration_minutes=10)
+    keep_open = keep_open or bool((prefs or {}).get("keep_open"))     # the booking step re-attaches to this session after the user's yes
+    session = client.Session(proxies=True, solve_captchas=True, idle_timeout_minutes=6 if keep_open else 3,
+                             max_duration_minutes=14 if keep_open else 10)
     session.start()
     sid = session.session_id
     out["metrics"]["notte_session_id"] = sid
@@ -191,13 +212,13 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
                    before_retry=lambda: act("click", "Reject cookies", selector=S["reject_cookies"], retries=0)):
             raise RuntimeError("schedule button")
         act("click", "Continue as a guest", selector=S["guest"])
-        for key in ("first_name", "last_name", "dob"):
-            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
-        act("click", "sex", selector=S["sex"].format(sex=patient.get("sex", "male").lower()))
-        for key in ("address", "city", "zip", "email", "phone"):
-            act("fill", key, selector=S[key], value=patient[key], clear_before_fill=True)
-        act("click", "mobile? no", selector=S["mobile_no"])
-        act("click", "Continue (who's visiting)", selector=S["continue"])
+        ff = FormFiller(act, js, log, S)
+        try:
+            ff.fill_all(build_field_map(patient))      # explicit map; fill -> read back -> compare -> retry once; logs each field
+        finally:
+            out["metrics"]["form_fields"] = dict(ff.results)
+        if not act("click", "Continue (who's visiting)", selector=S["continue"]):
+            raise RuntimeError("the form rejected the patient details (check city, ZIP, date of birth, sex and phone)")
         time.sleep(1.5)
         act("click", "Reason: All Other Tests", selector=S["reason"])
         time.sleep(1.5)
@@ -262,9 +283,10 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
             if not slot:
                 raise RuntimeError("slot taken, and no other open slot matching preferences")
         page_price_scan("insurance")
-        if not act("click", "Insurance: bring to appointment", selector=S["insurance_bring"], retries=1,
-                   before_retry=lambda: time.sleep(3)):
-            time.sleep(2)
+        try:
+            ff.choose_insurance()
+        finally:
+            out["metrics"]["form_fields"] = dict(ff.results)
         time.sleep(1.5)
         act("click", "Review details", selector=S["review"], retries=1, before_retry=lambda: time.sleep(3))
         time.sleep(3)
@@ -293,7 +315,7 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
             out["metrics"]["review_screenshot"] = path
         except Exception as e:  # noqa: BLE001
             out["metrics"]["review_screenshot_error"] = str(e)[:120]
-    except PolicyViolation as e:
+    except (PolicyViolation, PaymentStop) as e:
         out["status"] = "blocked"
         out["error"] = str(e)
     except Exception as e:  # noqa: BLE001
@@ -308,4 +330,138 @@ def run_quest(task, patient, language, playbook, prefs=None, pol: Policy | None 
                 out["metrics"]["notte_replay_url"] = session.replay(wait=True, timeout=45).mp4_url
             except Exception as e:  # noqa: BLE001
                 out["metrics"]["notte_replay_error"] = str(e)[:120]
+    return out
+
+
+_CONFIRM_SCAN_JS = """(() => { const t = document.body.innerText;
+  const fields = Array.from(document.querySelectorAll('input,select,textarea')).filter(x => x.offsetParent !== null)
+    .map(x => ((x.getAttribute('aria-label') || '') + ' ' + (x.name || '') + ' ' + (x.id || '') + ' ' + (x.autocomplete || '') + ' ' + (x.placeholder || '')).toLowerCase());
+  const pay = fields.filter(f => /card|cvv|cvc|credit|debit|expir|billing|payment|routing|account number/.test(f));
+  const prices = (t.match(/\\$\\s?\\d{1,5}(?:\\.\\d{2})?/g) || []);
+  const payText = /(credit|debit) card|card number|payment method|amount due|pay now|total due/i.test(t);
+  return JSON.stringify({pay_fields: pay.slice(0, 5), prices: prices.slice(0, 5), pay_text: payText, text: t.slice(0, 2500), url: location.href}); })()"""
+
+CONF_NUM_RE = re.compile(r"(?:confirmation|reference|appointment)\s*(?:number|no\.?|#|code|id)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,})", re.I)
+
+
+# Selectors in the syntax the rest of quest.py already uses successfully (internal:role / :has-text).
+# 'button:text-is("Confirm")' timed out after 15000 ms on the 2:46 live run.
+CONFIRM_SELECTORS = ['internal:role=button[name="Confirm"s]', 'button:has-text("Confirm")', 'button[aria-label="Confirm" i]']
+
+_CONFIRM_LOCATE_JS = """(() => {
+  const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const label = e => ((e.innerText || '') + ' ' + (e.getAttribute('aria-label') || '')).trim();
+  const cands = Array.from(document.querySelectorAll('button, [role=button], input[type=submit]')).filter(vis);
+  const btn = cands.find(e => /^confirm$/i.test((e.innerText || e.value || '').trim()) || /^confirm$/i.test(e.getAttribute('aria-label') || ''));
+  const cookie = cands.find(e => /reject cookies|accept cookies|accept all/i.test(label(e)));
+  if (!btn) return JSON.stringify({found: false, cookie_banner: !!cookie, buttons: cands.map(label).slice(0, 12)});
+  btn.scrollIntoView({block: 'center', inline: 'center'});
+  const r = btn.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const covered = top && top !== btn && !btn.contains(top) ? ((top.innerText || top.tagName || '').trim().slice(0, 60) || top.tagName) : null;
+  return JSON.stringify({found: true, disabled: !!(btn.disabled || btn.getAttribute('aria-disabled') === 'true'),
+                         covered_by: covered, cookie_banner: !!cookie, tag: btn.tagName}); })()"""
+
+
+def _locate_confirm(session, pol, log) -> dict:
+    """Find the Confirm button, scroll it into view, and report disabled/covered state. Never clicks anything."""
+    d = pol.check("evaluate_js", "locate Confirm button")
+    try:
+        v = session.evaluate_js(code=_CONFIRM_LOCATE_JS, raise_on_failure=False)
+        if not isinstance(v, str):
+            dd = getattr(v, "data", None)
+            v = (getattr(dd, "markdown", None) if dd is not None else None) or getattr(v, "message", "") or ""
+        v = v.split("Evaluated JavaScript code:")[0].strip()
+        res = json.loads(v)
+    except Exception as e:  # noqa: BLE001
+        res = {"found": True, "probe_error": type(e).__name__}     # probe failed: fall back to trying the selectors
+    log.add("evaluate_js", "locate Confirm button", True, 0, json.dumps(res)[:120], d)
+    return res
+
+
+def confirm_quest(session_id: str, run_id: str, runs_dir: str | None = None) -> dict:
+    """Gate 2, after the user's verified yes. Re-attaches to the review session and clicks Quest's Confirm once.
+    Only called by engine.confirm_errand (needs ERRAND_ALLOW_CONFIRM=1). Stops (no click) if a card/payment field or a price shows."""
+    from .engine import attach_session
+    log = StepLog(run_id)
+    pol = Policy("quest", run_id)
+    out = {"status": "failed", "confirmed": False, "confirmation_number": None, "confirmation_text": None, "screenshot": None, "links": []}
+    session = attach_session(session_id)
+
+    def read(target):
+        d = pol.check("evaluate_js", target)
+        v = session.evaluate_js(code=_CONFIRM_SCAN_JS, raise_on_failure=False)
+        if not isinstance(v, str):
+            dd = getattr(v, "data", None)
+            v = (getattr(dd, "markdown", None) if dd is not None else None) or getattr(v, "message", "") or ""
+        v = v.split("Evaluated JavaScript code:")[0].strip()
+        log.add("evaluate_js", target, True, 0, v[:100], d)
+        try:
+            return json.loads(v)
+        except Exception:  # noqa: BLE001
+            return {"text": v, "pay_fields": [], "prices": [], "pay_text": False}
+
+    def shot(tag):
+        try:
+            os.makedirs(runs_dir or RUNS_DIR, exist_ok=True)
+            path = os.path.join(runs_dir or RUNS_DIR, f"{run_id}_{tag}.png")
+            with open(path, "wb") as f:
+                f.write(session.observe().screenshot.bytes())
+            return path
+        except Exception:  # noqa: BLE001
+            return None
+
+    try:
+        page = read("pre-confirm page scan")
+        if "review and confirm" not in (page.get("text") or "").lower():
+            out["error"] = "the review screen is no longer open (session expired?)"; return out
+        if page.get("pay_fields") or page.get("pay_text") or page.get("prices"):
+            out["status"] = "stopped_payment"
+            out["error"] = "STOPPED: card/payment field or price on the review page: " + json.dumps(
+                {k: page.get(k) for k in ("pay_fields", "prices", "pay_text")})
+            out["screenshot"] = shot("stopped"); return out
+        pol.confirm_ok = True            # the sanctioned switch: set only here, after the verified review + explicit yes + env var
+        d = pol.check("click", "Confirm", element_text="Confirm")
+        if d["policy_decision"] == "blocked":
+            out["error"] = "BLOCKED by policy: " + d["rule"]; return out
+        loc = _locate_confirm(session, pol, log)
+        out["confirm_locator"] = loc
+        if not loc.get("found"):
+            out["error"] = "Confirm click failed: no Confirm button found on the review screen"; out["screenshot"] = shot("confirm_missing"); return out
+        if loc.get("disabled"):
+            out["error"] = "Confirm click failed: the Confirm button is disabled"; out["screenshot"] = shot("confirm_disabled"); return out
+        if loc.get("covered_by"):
+            out["error"] = "Confirm click failed: the Confirm button is covered by " + str(loc.get("covered_by"))[:80]; out["screenshot"] = shot("confirm_covered"); return out
+        ok, msg = False, ""
+        for sel in CONFIRM_SELECTORS:
+            t = time.time()
+            r = session.execute(type="click", selector=sel, raise_on_failure=False)
+            ok = bool(getattr(r, "success", True))
+            msg = "" if ok else str(getattr(r, "message", ""))[:160]
+            log.add("click", "Confirm [" + sel + "]", ok, int((time.time() - t) * 1000), msg, d)
+            if ok:
+                break
+        if not ok:
+            out["error"] = "Confirm click failed: " + msg; out["screenshot"] = shot("confirm_failed"); return out
+        time.sleep(4)
+        after = read("post-confirm page")
+        txt = after.get("text") or ""
+        out["confirmation_text"] = txt[:1200]
+        m = CONF_NUM_RE.search(txt)
+        out["confirmation_number"] = m.group(1) if m else None
+        out["links"] = [l for l in ("cancel", "reschedule") if l in txt.lower()]
+        out["screenshot"] = shot("confirmed")
+        if after.get("pay_fields") or after.get("pay_text"):
+            out["status"] = "stopped_payment"; out["error"] = "STOPPED: a payment step appeared after Confirm"; return out
+        done = re.search(r"confirmed|you.re all set|appointment (is )?(scheduled|booked)|see you", txt, re.I)
+        out["confirmed"] = bool(done or out["confirmation_number"])
+        out["status"] = "confirmed" if out["confirmed"] else "unclear"
+    except Exception as e:  # noqa: BLE001
+        out["error"] = type(e).__name__ + ": " + str(e)[:200]
+    finally:
+        try:
+            session.stop()
+        except Exception:  # noqa: BLE001
+            pass
+    out["steps"] = [dict(i=r.get("i"), action=r.get("action"), target=r.get("target"), ok=r.get("ok")) for r in (getattr(log, "steps", []) or [])] if hasattr(log, "steps") else []
     return out

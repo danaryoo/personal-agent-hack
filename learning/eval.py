@@ -19,6 +19,8 @@ CASES = [
     {"id": "C2", "task": "Quest blood test tomorrow afternoon", "language": "en"},
     {"id": "C3", "task": "\u0a15\u0a41\u0a10\u0a38\u0a1f \u0a16\u0a42\u0a28 \u0a1f\u0a48\u0a38\u0a1f \u0a05\u0a17\u0a32\u0a47 \u0a39\u0a2b\u0a3c\u0a24\u0a47 \u0a38\u0a35\u0a47\u0a30\u0a47", "language": "pa"},
 ]
+# fake test location; the engine has no default, so every Quest case passes it explicitly
+EVAL_PATIENT = {"address": "123 Test St", "city": "Kerman", "zip": "93630"}
 NOTTE_SESSION_USD_PER_HR = 0.01   # notte.cc/pricing (Dec 2026); residential proxies (10 USD/GB) are NOT measured here
 
 
@@ -57,7 +59,7 @@ def run_case(case, label, stub=False):
         runner, pb = replay.run_errand, replay.load_playbook()
         if stub:
             runner = engine.run_errand
-    r = tracing.traced_run_errand(case["task"], {}, case["language"], pb, stub=stub, runner=runner,
+    r = tracing.traced_run_errand(case["task"], dict(EVAL_PATIENT), case["language"], pb, stub=stub, runner=runner,
                                   label=("run1-no-playbook" if label == "run1" else "run2-playbook") + "-" + case["id"])
     r["_stub"] = stub
     os.makedirs(RUN_DIR, exist_ok=True)

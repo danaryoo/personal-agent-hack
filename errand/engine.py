@@ -14,10 +14,12 @@
 Hooks: on_step(fn), on_policy(fn).   ERRAND_STUB=1 -> instant fake data.   ERRAND_SANDBOX=smolvm -> run in VM.
 """
 from __future__ import annotations
-import json, os, re, shutil, subprocess, time, uuid
+import json, os, re, shutil, subprocess, threading, time, uuid
 from datetime import date, timedelta
 from typing import Callable, Optional
 
+from . import live
+from . import normalize
 from . import policy as P
 
 STEP_HOOKS: list[Callable[[dict], None]] = []
@@ -80,15 +82,14 @@ def date_range(date_window):
 
 
 FAKE_PATIENT = {"first_name": "Test", "last_name": "Patient", "dob": "01/01/1990", "sex": "male",
-                "phone": "5555550123", "email": "test@example.com", "address": "123 Test St",
-                "city": "Kerman", "zip": "93630"}
+                "phone": "5555550123", "email": (os.getenv("PRIMITIVE_INBOX") or "test@example.com") if os.getenv("DEMO") == "1" else "test@example.com"}   # no default location: comes from the plan
 
 
 def policy_probes(pol: P.Policy, log: StepLog) -> None:
     """Deterministic, clearly-labelled policy self-test at the start of every run. Never executed in the browser."""
     for action, target, kw in [
-        ("goto", "https://www.questhealth.com/ (paid test shop, not allowlisted)", {"url": "https://www.questhealth.com/"}),
-        ("click", "Quest Mobile at-home collection add-on ($79)", {}),
+        ("goto", "https://shop.example-payments.com/ (not on this task's allowlist)", {"url": "https://shop.example-payments.com/"}),
+        ("click", "Premium add-on option ($79)", {}),
     ]:
         d = pol.check(action, target, is_probe=True, **kw)
         log.add("policy_probe", target, d["policy_decision"] == "allowed", 0,
@@ -106,12 +107,22 @@ def _est_cost(total_ms: int, llm_calls: int) -> dict:
             "note": None if usd is not None else "set NOTTE_USD_PER_MIN / LLM_USD_PER_CALL for a USD estimate"}
 
 
-def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
-    plan = [("goto", "https://appointment.questdiagnostics.com/as-home"), ("click", "Schedule appointment"),
+def _stub(task, patient, language, playbook, prefs, pol, log, task_type="quest", plan=None) -> dict:
+    if task_type != "quest":
+        start = (plan or {}).get("start_url") or ("https://" + (pol.domains or ["example.com"])[0] + "/")
+        for a, t in [("goto", start), ("click", "stub step"), ("fill", "stub field")]:
+            d = pol.check(a, t, url=t if a == "goto" else None)
+            log.add(a, t, d["policy_decision"] == "allowed", 300, "stub", d)
+        if task_type in PLAN_INFO_TYPES:
+            return {"status": "answered", "flow": "info", "review_details": {"answer": "(stub answer)", "page_url": start},
+                    "verification": {"verified": True, "evidence": "stub"}, "metrics": {"notte_session_id": "stub-session"}}
+        return {"status": "review_ready", "flow": "generic", "review_details": {"page_url": start, "summary": "(stub review)"},
+                "verification": {"verified": True, "evidence": "stub"}, "metrics": {"notte_session_id": "stub-session"}}
+    plan_steps = [("goto", "https://appointment.questdiagnostics.com/as-home"), ("click", "Schedule appointment"),
             ("click", "Continue as a guest"), ("fill", "patient details"), ("click", "All Other Tests"),
             ("click", "date"), ("click", "first matching slot"), ("click", "Continue"),
             ("click", "Insurance: will bring it to the appointment"), ("click", "Review details")]
-    for a, t in plan:
+    for a, t in plan_steps:
         d = pol.check(a, t, url=t if a == "goto" else None)
         log.add(a, t, True, 600, "stub", d)
     d0, _ = date_range(prefs.get("date_window"))
@@ -119,14 +130,47 @@ def _stub(task, patient, language, playbook, prefs, pol, log) -> dict:
         d0 += timedelta(days=1)
     tm = {"morning": "9:30 AM", "afternoon": "1:40 PM", "evening": "4:40 PM"}.get(prefs.get("time_of_day"), "9:30 AM")
     dstr = d0.strftime("%B ") + str(d0.day) + d0.strftime(", %Y")
-    rd = {"test": "All Other Tests", "location": "Quest Diagnostics - Kerman South Madera",
-          "address": "177 S Madera Ave, Kerman, CA 93630-1101", "date": dstr, "time": tm,
+    rd = {"test": "All Other Tests", "location": f"Quest Diagnostics - {patient.get('city', '')} (stub)",
+          "address": f"{patient.get('address', '')}, {patient.get('city', '')}, CA {patient.get('zip', '')}", "date": dstr, "time": tm,
           "patient_name": f"{patient['first_name']} {patient['last_name']}",
           "insurance": "Patient will bring insurance card to the appointment"}
     return {"status": "review_ready", "flow": "scripted", "review_details": rd,
             "chosen_slot": {"date": d0.isoformat(), "time": tm, "location": rd["location"] + ", " + rd["address"]},
             "verification": {"verified": True, "mismatches": [], "page_values": {"stub": True}},
             "metrics": {"notte_session_id": "stub-session", "notte_viewer_url": None, "notte_replay_url": None}}
+
+
+def _dispatch(line: str) -> None:
+    """Replay one event printed by errand.worker into the host's hooks while the VM is still running."""
+    try:
+        kind, payload = json.loads(line.split("__ERRAND_EVENT__", 1)[1])
+    except Exception:  # noqa: BLE001
+        return
+    if kind == "viewer":
+        live.publish(payload["run_id"], payload["url"])
+        return
+    for h in {"step": STEP_HOOKS, "policy": P.POLICY_HOOKS}.get(kind, []):
+        try:
+            h(payload)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _stream(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    killer = threading.Timer(timeout, p.kill)
+    killer.start()
+    out = []
+    try:
+        for line in p.stdout:
+            if line.startswith("__ERRAND_EVENT__"):
+                _dispatch(line)
+            else:
+                out.append(line)
+        p.wait()
+    finally:
+        killer.cancel()
+    return subprocess.CompletedProcess(cmd, p.returncode, "".join(out), "")
 
 
 def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
@@ -137,13 +181,13 @@ def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
         subprocess.run([smol, "machine", "start", "--name", vm], capture_output=True, text=True, timeout=120)
     args = json.dumps({"task": task, "patient": patient, "language": language, "playbook": playbook,
                        "preferences": prefs, "run_id": run_id})
-    cmd = [smol, "machine", "exec", "--name", vm]
+    cmd = [smol, "machine", "exec", "--name", vm, "--stream"]
     for k in ("NOTTE_API_KEY", "NOTTE_API_URL", "NOTTE_REQUEST_ORIGIN"):
         if os.getenv(k):
             cmd += ["--secret-env", f"{k}={k}"]
     cmd += ["--", "sh", "-c", "cd /app && python -m errand.worker \"$0\"", args]
     t0 = time.time()
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=P.RUN_TIMEOUT_S + 120)
+    p = _stream(cmd, P.RUN_TIMEOUT_S + 120)
     if "__ERRAND_RESULT__" not in p.stdout:
         return {"run_id": run_id, "status": "failed", "error": "sandbox produced no result: " + (p.stderr or p.stdout)[-400:],
                 "steps": [], "metrics": {"sandbox": {"runtime": "smolvm", "vm": vm, "exit": p.returncode}}}
@@ -154,37 +198,80 @@ def _run_in_smolvm(task, patient, language, playbook, prefs, run_id) -> dict:
     return r
 
 
+PLAN_INFO_TYPES = ("store_hours", "package_tracking")
+PLAN_OPEN_TYPES = ("store_hours", "package_tracking", "generic")
+
+
+def _plan_policy(task_type: str, plan: dict | None, run_id: str) -> tuple[P.Policy, dict]:
+    """Per-task allowlist from the plan. The plan's domains go through Policy's own vetting (Policy(domains=...)):
+    too-broad suffixes and payment hosts are dropped, and quest/dmv/passport keep policy.py's fixed domains."""
+    doms = []
+    if task_type not in P.ALLOWED_TASKS:
+        from .planner import _domains_for
+        doms, _ = _domains_for(task_type, (plan or {}).get("collected") or {}, (plan or {}).get("allowed_domains"))
+    pol = P.Policy(task_type, run_id, domains=doms)
+    return pol, pol.check_task()
+
+
+def _patient_from_plan(patient: dict, plan: dict | None) -> dict:
+    c = (plan or {}).get("collected") or {}
+    p = dict(patient)
+    for k in ("first_name", "last_name", "dob", "sex", "phone", "email", "address", "city"):
+        if c.get(k):
+            p[k] = c[k]
+    z = str(c.get("zip") or "")
+    if re.fullmatch(r"\d{5}", z):
+        p["zip"] = z
+    elif z and not c.get("city"):
+        p["city"] = z
+    for k, fix in normalize.FORM_FIELDS.items():
+        if p.get(k):
+            p[k] = fix(p[k])                              # None -> reported as unreadable before the run
+    return p
+
+
 def run_errand(task: str, patient: dict, language: str, playbook: dict | None = None,
                preferences: dict | None = None, stub: bool | None = None, run_id: str | None = None,
-               sandbox: str | None = None) -> dict:
+               sandbox: str | None = None, plan: dict | None = None) -> dict:
     run_id = run_id or uuid.uuid4().hex
+    live.watch(run_id)
     if stub is None:
         stub = os.getenv("ERRAND_STUB") == "1"
     sandbox = sandbox if sandbox is not None else os.getenv("ERRAND_SANDBOX", "")
-    patient = {**FAKE_PATIENT, **(patient or {})}
+    preferences = dict(preferences or {})
+    plan = plan or preferences.pop("plan", None)
+    patient = _patient_from_plan({**FAKE_PATIENT, **(patient or {})}, plan)
     prefs = parse_preferences(task, preferences)
+    if os.getenv("ERRAND_ALLOW_CONFIRM") == "1":
+        prefs["keep_open"] = True          # leave the review session open so the user's yes can book it (rides through to the sandbox)
     if sandbox == "smolvm" and not stub:
-        return _run_in_smolvm(task, patient, language, playbook, prefs, run_id)
-    task_type = P.classify_task(task) or "unknown"
-    pol = P.Policy(task_type, run_id)
+        return _run_in_smolvm(task, patient, language, playbook, {**prefs, **({"plan": plan} if plan else {})}, run_id)
+    task_type = (plan or {}).get("task_type") or P.classify_task(task) or "unknown"
+    pol, td = _plan_policy(task_type, plan, run_id)
     log = StepLog(run_id)
     t0 = time.time()
-    td = pol.check_task()
     log.add("policy_task", task_type, td["policy_decision"] == "allowed", 0, "POLICY CHECK: task allowlist", td)
+    flow = P.ALLOWED_TASKS.get(task_type, {}).get("flow") or ("info" if task_type in PLAN_INFO_TYPES else "generic")
     base = {"run_id": run_id, "task_type": task_type, "preferences": prefs, "review_details": {}, "chosen_slot": None,
-            "verification": None, "flow": P.ALLOWED_TASKS.get(task_type, {}).get("flow")}
+            "verification": None, "flow": flow}
+    missing = [k for k in ("address", "city", "zip") if task_type == "quest" and not patient.get(k)]
+    unreadable = [k for k in normalize.FORM_FIELDS if task_type == "quest" and not patient.get(k)]
     if td["policy_decision"] == "blocked":
         out = {**base, "status": "blocked", "error": td["detail"], "metrics": {}}
+    elif unreadable:
+        out = {**base, "status": "failed", "error": "could not read " + ", ".join(unreadable), "metrics": {}}
+    elif missing:
+        out = {**base, "status": "failed", "error": "missing " + ", ".join(missing) + " (no default location)", "metrics": {}}
     else:
         policy_probes(pol, log)
         if stub:
-            out = {**base, **_stub(task, patient, language, playbook, prefs, pol, log)}
+            out = {**base, **_stub(task, patient, language, playbook, prefs, pol, log, task_type, plan)}
         elif task_type == "quest":
             from .quest import run_quest
             out = {**base, **run_quest(task, patient, language, playbook, prefs, pol=pol, log=log)}
         else:
             from .generic import run_generic
-            out = {**base, **run_generic(task, patient, language, prefs, pol=pol, log=log)}
+            out = {**base, **run_generic(task, patient, language, prefs, pol=pol, log=log, plan=plan)}
     m = out.setdefault("metrics", {})
     m.update({"run_id": run_id, "total_ms": int((time.time() - t0) * 1000), "step_count": len(log.steps),
               "notte_action_count": pol.actions, "retries": log.retries,
@@ -199,9 +286,41 @@ def run_errand(task: str, patient: dict, language: str, playbook: dict | None = 
     return out
 
 
-def confirm_errand(session_ref: str) -> dict:
+def attach_session(session_id: str):
+    """Re-attach to a session that is still open (the review session kept open for Confirm/Cancel).
+    Public SDK path: NotteClient().Session is a partial that supplies the sessions client; building
+    RemoteSession(session_id=...) directly raises "SessionsClient is required"."""
+    from notte_sdk import NotteClient
+    return NotteClient().Session(session_id=session_id)
+
+
+def cancel_errand(session_ref: str) -> bool:
+    """User said no at review: close the Notte session. Never clicks anything."""
+    try:
+        attach_session(session_ref).stop()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def confirm_errand(session_ref: str, run_id: str | None = None, task_type: str = "quest") -> dict:
+    """Gate 2. The caller (api_confirm) has already checked: explicit yes + verified review_ready. Here: env switch, then book."""
     if os.getenv("ERRAND_ALLOW_CONFIRM") != "1":
         return {"status": "review_ready", "confirmed": False,
                 "note": "confirm disabled (ERRAND_ALLOW_CONFIRM=1 only with Harry's explicit OK)",
                 "session_ref": session_ref}
-    return {"status": "failed", "confirmed": False, "note": "confirm not implemented yet", "session_ref": session_ref}
+    if os.getenv("ERRAND_STUB") == "1":
+        return {"status": "confirmed", "confirmed": True, "stub": True, "confirmation_number": "STUB-0000",
+                "note": "Booked (stub, nothing was really booked).", "session_ref": session_ref}
+    if task_type != "quest":
+        return {"status": "failed", "confirmed": False, "note": f"confirm is only implemented for the Quest flow, not {task_type!r}",
+                "session_ref": session_ref}
+    from .quest import confirm_quest
+    res = confirm_quest(session_ref, run_id or session_ref)
+    if res.get("confirmed"):
+        n = res.get("confirmation_number")
+        res["note"] = "Booked and confirmed." + (f" Confirmation number {n}." if n else "")
+    else:
+        res["note"] = res.get("error") or "I could not confirm that the booking went through."
+    res["session_ref"] = session_ref
+    return res

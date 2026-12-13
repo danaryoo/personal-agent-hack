@@ -291,14 +291,20 @@ def install_server(app, ns: dict) -> None:
     def _start():
         init()
     raw_run, raw_confirm = ns["run_errand"], ns["confirm_errand"]
+    from learning import notify
 
     def run_errand(task, patient, language, playbook=None, **kw):
-        return traced_run_errand(task, patient, language, playbook, runner=raw_run, **kw)
+        r = traced_run_errand(task, patient, language, playbook, runner=raw_run, **kw)
+        notify.run_finished(r, language)
+        return r
 
     def confirm_errand(session_ref):
         return traced_confirm(session_ref, runner=raw_confirm)
 
     ns["run_errand"], ns["confirm_errand"] = run_errand, confirm_errand
+
+    from learning import dashboard
+    dashboard.install(app, ns["RUNS"])
 
     @app.get("/api/eval")
     def api_eval():

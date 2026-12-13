@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Errand agent: live view</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --ok: #1a8f4c; --bad: #c0392b; }
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 16px; margin: 20px 0 8px; }
+  .grid { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  iframe { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 8px; }
+  #steps { height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .blocked { color: var(--bad); font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; } th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+  .muted { opacity: .7; }
+</style>
+</head>
+<body>
+<h1>Errand agent: live view</h1>
+<div id="status" class="muted">Waiting for a run. Start one on the voice page.</div>
+<div class="grid">
+  <section><h2>Browser <a id="open" target="_blank" rel="noopener noreferrer" hidden>(open in new tab)</a></h2>
+    <iframe id="viewer" title="Live browser session" referrerpolicy="no-referrer"></iframe></section>
+  <section><h2>Steps and policy decisions</h2><div id="steps"></div></section>
+</div>
+<h2>Evals: this run</h2>
+<div id="evalnote" class="muted">No run yet.</div>
+<table id="evals"></table>
+<script>
+const $ = id => document.getElementById(id);
+let shownRun = null, shownViewer = null;
+
+function row(cells, tag) {
+  const tr = document.createElement("tr");
+  for (const c of cells) {
+    const td = document.createElement(tag || "td");
+    if (c instanceof Node) td.append(c); else td.textContent = c ?? "";
+    tr.append(td);
+  }
+  return tr;
+}
+
+async function poll() {
+  try {
+    const res = await fetch("/api/live", {cache: "no-store"});
+    if (!res.ok) { $("status").textContent = "Open this page on the computer running the server."; return; }
+    const r = (await res.json()).run;
+    if (r) show(r);
+  } catch (e) { $("status").textContent = "Server not reachable."; }
+  setTimeout(poll, 1000);
+}
+
+function show(r) {
+  evalTable(r);
+  if (r.run_id !== shownRun) { shownRun = r.run_id; shownViewer = null; $("viewer").removeAttribute("src"); $("open").hidden = true; }
+  const parts = [r.fields?.task?.split(" | ")[0], "status: " + r.status, "sandbox: " + (r.sandbox || "reported when the run ends")];
+  if (r.verification) parts.push(r.verification.verified ? "verified on the page" : "NOT verified");
+  if (r.total_ms) parts.push((r.total_ms / 1000).toFixed(1) + " s");
+  if (r.error) parts.push(r.error);
+  $("status").textContent = parts.filter(Boolean).join("  |  ");
+  if (r.trace?.url?.startsWith("https://")) {
+    const a = document.createElement("a");
+    a.href = r.trace.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = "  |  open trace";
+    $("status").append(a);
+  }
+  if (r.viewer_url && r.viewer_url.startsWith("https://") && r.viewer_url !== shownViewer) {
+    shownViewer = r.viewer_url;
+    $("viewer").src = shownViewer; $("open").href = shownViewer; $("open").hidden = false;
+  }
+  const box = $("steps");
+  const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.replaceChildren(...r.steps.map(s => {
+    const d = document.createElement("div");
+    const blocked = s.policy?.policy_decision === "blocked";
+    if (blocked) d.className = "blocked";
+    d.textContent = `${s.i}. ${blocked ? "BLOCKED " : s.ok ? "" : "FAILED "}${s.action}: ${s.target}` + (blocked ? ` (${s.policy.rule})` : "");
+    return d;
+  }));
+  if (atEnd) box.scrollTop = box.scrollHeight;
+}
+
+// Measures for the run on screen only. A dash means "not known yet".
+function evalTable(r) {
+  const running = !r || r.status === "running";
+  const steps = r?.steps || [];
+  const ok = r && (r.status === "review_ready" || r.status === "answered");
+  const yesNo = v => v ? "yes" : "no";
+  const known = v => (running || v == null) ? "\u2014" : v;
+  $("evalnote").textContent = !r ? "No run yet." : running
+    ? "Run in progress: results are filled in when it ends. Step counts are live."
+    : "Measured on the run above (one run, not an average).";
+  $("evals").replaceChildren(row(["Measure", "This run"], "th"), ...[
+    ["Success", known(r && yesNo(ok))],
+    ["Verified on the page", known(r && yesNo(r.verification?.verified))],
+    ["Time (s)", known(r?.total_ms ? (r.total_ms / 1000).toFixed(1) : null)],
+    ["Steps", r ? steps.length : "\u2014"],
+    ["Browser actions", known(r?.notte_action_count)],
+    ["Retries", known(r?.retries)],
+    ["Failed steps", known(r?.failed_steps)],
+    ["Blocked by policy (includes self-tests)", r ? steps.filter(x => x.policy?.policy_decision === "blocked").length : "\u2014"],
+  ].map(c => row(c)));
+}
+
+evalTable(null); poll();
+</script>
+</body>
+</html>
