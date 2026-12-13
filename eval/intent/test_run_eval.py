@@ -285,7 +285,7 @@ TWO_TURN_CASE = {"id": "t-01", "language": "en", "gloss": "x", "turns": [
 
 def test_session_is_driven_turn_by_turn_like_the_browser_client():
     seen = []
-    answers = [resp(asked={"zip": 1}, required=["zip", "city"]),
+    answers = [resp(asked={"zip": 1}, required=["zip", "city"], script="roman"),
                resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"], asked={"zip": 1, "city": 1})]
 
     def plan_fn(payload):
@@ -294,10 +294,10 @@ def test_session_is_driven_turn_by_turn_like_the_browser_client():
 
     row = ev.run_case(TWO_TURN_CASE, plan_fn, route_fn=lambda plan, task, language: QUEST_ROUTE)
     assert seen[0] == {"transcript": "I need a blood test", "language": "auto", "history": [], "collected": {},
-                       "task_type": None, "ready": False, "asked": {}, "required": None}
+                       "task_type": None, "ready": False, "asked": {}, "required": None, "script": None}
     assert seen[1] == {"transcript": "93721", "language": "en", "history": ["I need a blood test"],
                        "collected": {}, "task_type": "quest", "ready": False, "asked": {"zip": 1},
-                       "required": ["zip", "city"]}
+                       "required": ["zip", "city"], "script": "roman"}
     assert row["passed"] is True and row["failures"] == []
     assert row["checks"] == {"blank_slate": None, "one_question": True, "routing": True, "fields": True,
                              "refusal": None, "language": True, "small_talk": None}
@@ -320,6 +320,27 @@ def test_session_state_follows_the_clients_javascript_rules_for_empty_values():
     ev.run_case(case, plan_fn)
     assert (seen[1]["collected"], seen[1]["asked"], seen[1]["required"]) == ({"zip": "93721"}, {"city": 1}, ["zip", "city"])
     assert (seen[2]["collected"], seen[2]["asked"], seen[2]["required"]) == ({}, {}, ["zip", "city"])
+
+
+ROMAN_PA = "mainu next week blood test karwana hai morning vich"
+
+
+def test_romanized_punjabi_reply_to_a_user_who_wrote_romanized_punjabi_passes_language():
+    """The planner now answers in the script the user used ("reply in the user's script")."""
+    scored = ev.score_turn("pa", {}, resp("pa", say="Tuhada 5 number wala ZIP code ki hai?"), heard=ROMAN_PA)
+    assert reasons(scored) == []
+    assert reasons(ev.score_turn("pa", {}, resp("pa"), heard=ROMAN_PA)) == []          # Gurmukhi is still fine
+
+
+@pytest.mark.parametrize("say", ["What is the 5-digit ZIP code?", REFUSAL["en"], ZIP_Q["es"]])
+def test_english_or_spanish_reply_to_romanized_punjabi_still_fails_language(say):
+    assert reasons(ev.score_turn("pa", {}, resp("pa", say=say), heard=ROMAN_PA)) == ["language.wrong_language"]
+
+
+def test_romanized_reply_fails_language_when_the_user_wrote_gurmukhi():
+    scored = ev.score_turn("pa", {}, resp("pa", say="Tuhada 5 number wala ZIP code ki hai?"),
+                           heard="ਮੈਨੂੰ ਖੂਨ ਦਾ ਟੈਸਟ ਕਰਵਾਉਣਾ ਹੈ")
+    assert reasons(scored) == ["language.wrong_language"]
 
 
 def test_failures_name_the_turn_and_fail_only_their_category():

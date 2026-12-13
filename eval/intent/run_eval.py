@@ -3,7 +3,7 @@
 
 Each case in eval/intent/cases.json is a short session: one or more things the user says, and what the planner
 must do after each. The runner drives the planner turn by turn the way the browser client in static/test.html
-does (it sends back history, collected, task_type, ready, asked, required and the language of the last
+does (it sends back history, collected, task_type, ready, asked, required, script and the language of the last
 answer) and scores every turn in seven categories:
 
   blank_slate   "hello, I need": asks what they need; no Quest, Kerman, ZIP or location is assumed
@@ -92,6 +92,14 @@ SPANISH_WORDS = frozenset("""
     banco datos ni perdón gustaría empresa bien estoy
 """.split())
 SPANISH_MARKS = re.compile(r"[¿¡ñáéíóú]")
+GURMUKHI = re.compile(r"[\u0a00-\u0a7f]")
+# everyday Punjabi words as they are written in Latin letters; none of them is an English or a Spanish word
+ROMAN_PUNJABI_WORDS = frozenset("""
+    hai hain haan ki kis kithe kitthe kado kadon kinne kehra kehri kehre kihra kihri kihre tusi tusin tussi
+    tuhada tuhadi tuhade tuhanu mainu menu mera meri mere da di nu vich wich layi lai naal nal nahi nahin ji
+    karo karna karni kar sakda sakdi sakde dasso daso chahida chahidi chaida chahunde theek thik hega ethe othe
+    akal maaf dhanvaad shukriya hovega hovegi kardo karan karaan lagda hafte agle savere dupehar shaam kal
+""".split())
 # what a blank-slate reply must not mention: the old defaults (Quest, Kerman, a ZIP) or any task or place
 ASSUMPTIONS = re.compile(nfc(r"quest|kerman|fresno|\b\d{5}\b|\bzip\b|c[oó]digo postal|ਜ਼ਿੱਪ|blood|sangre|ਖੂਨ|"
                              r"\blab\b|laboratorio|ਲੈਬ|\bdmv\b|passport|pasaporte|ਪਾਸਪੋਰਟ"), re.I)
@@ -119,6 +127,17 @@ def reply_language(text: str) -> str:
     if spanish == english:
         return "unknown"
     return "es" if spanish > english else "en"
+
+
+def romanized_punjabi_ok(reply: str, heard: str) -> bool:
+    """A Punjabi reply in Latin letters, to a user who wrote Punjabi in Latin letters themselves.
+
+    The planner answers in the script the user used. A romanized reply is accepted only with evidence that it is
+    Punjabi (two or more everyday Punjabi words), so an English or Spanish reply still fails."""
+    heard = nfc(heard)
+    if GURMUKHI.search(heard) or not _latin_words(heard):
+        return False
+    return sum(1 for w in _latin_words(nfc(reply)) if w in ROMAN_PUNJABI_WORDS) >= 2
 
 
 def english_words_in(text: str, language: str, heard: str = "") -> list[str]:
@@ -276,7 +295,9 @@ def score_turn(language: str, expect: dict, plan: dict, route: dict | None = Non
         fail("language.field", f"expected language={lang}, got {plan.get('language')}")
     if say.strip() or intent != "confirm":
         spoken = reply_language(say)
-        if spoken != lang:
+        if lang == "pa" and spoken in ("en", "es", "unknown") and romanized_punjabi_ok(say, heard):
+            pass        # romanized Punjabi back to a user who wrote it that way: the same language and script
+        elif spoken != lang:
             fail("language.wrong_language", f"expected a reply in {lang}, got {spoken}: {say[:120]}")
         else:
             english = english_words_in(say, lang, heard)
@@ -306,7 +327,7 @@ def run_case(case: dict, plan_fn, route_fn=None, require_llm: bool = False) -> d
     require_llm: a turn where a model call failed and a fixed fallback answered is an error, not a result.
     """
     state = {"history": [], "collected": {}, "task_type": None, "ready": False, "language": None,
-             "asked": {}, "required": None}
+             "asked": {}, "required": None, "script": None}
     turns, failures = [], []
     applies = [c for c in CATEGORIES if any(c in _applies(t["expect"]) for t in case["turns"])]
     errored: set[str] = set()
@@ -314,7 +335,7 @@ def run_case(case: dict, plan_fn, route_fn=None, require_llm: bool = False) -> d
         said, expect = turn["say"], turn["expect"]
         payload = {"transcript": said, "language": state["language"] or "auto", "history": list(state["history"]),
                    "collected": dict(state["collected"]), "task_type": state["task_type"], "ready": state["ready"],
-                   "asked": dict(state["asked"]), "required": state["required"]}
+                   "asked": dict(state["asked"]), "required": state["required"], "script": state["script"]}
         started = time.perf_counter()
         try:
             plan = plan_fn(payload)
@@ -351,6 +372,7 @@ def run_case(case: dict, plan_fn, route_fn=None, require_llm: bool = False) -> d
         state["language"] = plan.get("language") or state["language"]
         state["asked"] = plan["asked"] if isinstance(plan.get("asked"), dict) else state["asked"]
         state["required"] = plan.get("required_fields") or state["required"]
+        state["script"] = plan.get("script") or state["script"]
     failed = {f["category"] for f in failures} | errored
     return {"id": case["id"], "language": case["language"], "gloss": case.get("gloss", ""),
             "passed": not failures, "checks": {c: (c not in failed if c in applies else None) for c in CATEGORIES},
