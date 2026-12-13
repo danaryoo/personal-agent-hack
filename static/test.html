@@ -127,13 +127,14 @@ function instructions(){
   "4) After run_errand there is no status tool: the app itself watches the run and sends you short milestone messages (started, reached the location page, found a time slot) and finally the review read-back. Do not ask about status and do not narrate waiting; answer the user briefly if they speak. When the run is ready, read back the date, time and place from the review details, then ask them to say yes to confirm.\n" +
   "5) Only after an explicit second yes, call confirm_errand with yes=true. If it says confirm is disabled in testing, tell the user you stopped at the review screen and nothing was booked.\n" +
   "If they say no, do not run or confirm.\n" +
+  "If a run fails, say briefly that it did not work and ask if they want to try again. Retry only after a new clear yes, by calling run_errand with retry_confirmed=true.\n" +
   "While a run is in progress, a 'yes' from the user is not a confirmation: say briefly that you will read the details first. Never start a second run while one is running or while the review is waiting for their yes.";
 }
 const TOOLS = [
   {type:"function", name:"plan_errand", description:"Understand the user's spoken request. Returns a restatement in their language and structured fields.",
    parameters:{type:"object", properties:{transcript:{type:"string", description:"The user's request, exactly as they said it"}, language:{type:"string", enum:["pa","es","en"]}}, required:["transcript"]}},
   {type:"function", name:"run_errand", description:"Start the web errand AFTER the user said yes to 'Should I run this?'. Returns a run_id. Progress is reported later.",
-   parameters:{type:"object", properties:{task:{type:"string"}, language:{type:"string"}, preferences:{type:"object", properties:{date_window:{type:["string","null"]}, time_of_day:{type:["string","null"]}}}}}},
+   parameters:{type:"object", properties:{retry_confirmed:{type:"boolean", description:"true only when retrying after a failed run and the user gave a new clear yes"}, task:{type:"string"}, language:{type:"string"}, preferences:{type:"object", properties:{date_window:{type:["string","null"]}, time_of_day:{type:["string","null"]}}}}}},
   {type:"function", name:"confirm_errand", description:"Confirm the appointment AFTER an explicit second yes at the review read-back. The server enforces the rules.",
    parameters:{type:"object", properties:{run_id:{type:"string"}, yes:{type:"boolean"}}, required:["yes"]}}
 ];
@@ -164,11 +165,21 @@ async function toolPlan(a){ const said = (a.transcript && a.transcript.trim()) |
   if (r.body.fields && r.body.fields.language && T[r.body.fields.language]) { /* keep UI language as picked */ }
   plan = r.body; chat("sys", "plan_errand → " + (r.body.restatement || "")); return r.body; }
 
-let runPhase = "idle"; // idle | running | review
+let runPhase = "idle"; // idle | running | review | failed
+const FAILMSG = {
+  en: "Sorry, that didn't work. Quest couldn't hold a time. Want me to try again?",
+  es: "Lo siento, no funcionó. Quest no pudo guardar un horario. ¿Quiere que lo intente otra vez?",
+  pa: "ਮਾਫ਼ ਕਰਨਾ, ਇਹ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਕਿਊਸਟ ਨੇ ਸਮਾਂ ਨਹੀਂ ਰੱਖਿਆ। ਕੀ ਮੈਂ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਾਂ?"
+};
+function showFailed(s){ const msg = FAILMSG[lang] || FAILMSG.en;
+  $("runBox").classList.remove("hide"); $("say").textContent = msg;
+  $("final").classList.remove("hide"); $("final").textContent = msg; setPill("err");
+  return msg; }
 async function toolRun(a){
   if (runPhase === "running") return {status: "running", run_id: runId, note: "A run is already in progress. Do not start another one; wait for the review read-back."};
+  if (runPhase === "failed" && !a.retry_confirmed) return {status: "failed", note: "The last run failed. Ask the user if they want to try again. Only call run_errand again with retry_confirmed=true after a new clear yes."};
   if (runPhase === "review") return {status: "review_ready", run_id: runId, note: "The review is already ready and waiting for the user's yes. Do not start a new run. If the user said yes, call confirm_errand with yes=true. Only start over if the user clearly asks to change the appointment."};
-  runPhase = "running";
+  runPhase = "running"; $("final").classList.add("hide");
   const f = (plan && plan.fields) ? {...plan.fields} : {task: a.task || "bloodwork appointment"};
   if (a.task && !f.task) f.task = a.task;
   f.language = lang;
@@ -197,9 +208,12 @@ function watchRun(id){ const seen = {location: false, slot: false}; let announce
         sayToAgent("Milestone: a time slot was found. Say briefly: \"" + MILE[lang].slot + "\"");
       }
     }
-    if (done && !announced) { announced = true; milestones++; runPhase = s.status === "review_ready" ? "review" : "idle";
+    if (done && !announced) { announced = true; milestones++; runPhase = s.status === "review_ready" ? "review" : "failed";
       window.__events.push({milestones});
       const rd = s.review_details || {};
+      if (s.status !== "review_ready") { const m = showFailed(s);
+        sayToAgent("Milestone: the run FAILED (status " + s.status + "). Say briefly to the user in their language: \"" + m + "\" Do not retry unless the user gives a new clear yes; then call run_errand with retry_confirmed=true.");
+        return; }
       sayToAgent("Milestone: run finished with status " + s.status + ". Review details: test " + (rd.test||"") + ", place " + (rd.location||"") + ", " + (rd.address||"") + ", date " + (rd.date||"") + ", time " + (rd.time||"") + ". " +
         (s.status === "review_ready" ? "Read back the date, time and place to the user in their language and ask them to say yes to confirm." : "Tell the user briefly: " + (s.say || s.error || s.status)));
       return; }
@@ -305,6 +319,7 @@ function askTapYes(text){ $("reviewBox").classList.remove("hide"); $("tapYes").c
   log("unclear yes -> tap Yes"); speak(T[lang].tapyes); }
 async function handleText(text){
   if (gate === 2) { if (YES.test(text || "")) return confirmYes(); return askTapYes(text); }
+  if (gate === 3) { gate = null; $("txt").value = ""; if (YES.test((text || "").trim()) && (text || "").trim().length >= 2) return runTask(); $("final").textContent = FAILMSG[lang]; return; }
   if (gate === 1 && YES.test(text)) return runTask();
   $("txt").value = ""; $("final").classList.add("hide"); $("runBox").classList.add("hide"); $("reviewBox").classList.add("hide");
   const r = await fetch("/api/plan", {method:"POST", headers:{"content-type":"application/json"}, body: JSON.stringify({transcript: text, language: lang})});
@@ -327,7 +342,7 @@ async function runTask(){
 $("runBtn").onclick = runTask;
 async function finish(s){
   $("runBtn").disabled = false;
-  if (s.status !== "review_ready") { $("final").classList.remove("hide"); $("final").textContent = s.say || s.error || s.status; speak($("final").textContent); return; }
+  if (s.status !== "review_ready") { const m = showFailed(s); gate = 3; speak(m); return; }
   showReview(s); await speak(s.say || "");
 }
 async function confirmYes(){
