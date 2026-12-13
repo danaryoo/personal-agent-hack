@@ -609,7 +609,8 @@ def plan_turn(utterances: list[str], collected: dict | None = None, language: st
         vals.setdefault("city", vals.pop("zip"))      # Quest needs a 5-digit ZIP; a city name goes to city
     def _table_zip():       # a city we know gets its central ZIP from the table, not whatever ZIP the model happens to pick
         cc = str(vals.get("city") or "").strip().lower()
-        if cc in AREA and not re.fullmatch(r"\d{5}", str(vals.get("zip") or "")):
+        stated = re.search(r"(?<!\d)\d{5}(?!\d)", alltext)       # a ZIP the user actually said always wins
+        if cc in AREA and not stated:
             vals["zip"] = AREA[cc][1]
             out["zip_source"] = "table"
     if demo and tt in ("quest", "dmv", "passport"):
