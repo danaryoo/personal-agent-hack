@@ -31,15 +31,15 @@ BLOCKED_ROUTE = {"route": "generic", "flow": "generic", "task_type": "unknown", 
 
 
 def resp(lang="en", intent="collecting", task_type="quest", collected=None, next_field="zip", say=None,
-         ready=False, domains=(), **extra):
+         ready=False, domains=(), asked=None, required=(), **extra):
     """A POST /api/plan response, shaped like app.server.api_plan returns it."""
     collected = dict(collected or {})
     say = ZIP_Q[lang] if say is None else say
     allowed = bool(ready and domains)
     plan = {"task_type": task_type, "collected": collected, "allowed_domains": list(domains), "start_url": None,
             "required_fields": []}
-    out = {"language": lang, "task_type": task_type, "collected": collected, "required_fields": [],
-           "missing_fields": [next_field] if next_field else [], "next_field": next_field,
+    out = {"language": lang, "task_type": task_type, "collected": collected, "required_fields": list(required),
+           "asked": dict(asked or {}), "missing_fields": [next_field] if next_field else [], "next_field": next_field,
            "next_question": say if next_field else None, "summary": say if ready else None, "ready": ready,
            "allowed_domains": list(domains), "start_url": None, "say": say, "intent": intent, "planner": "stub",
            "restatement": say,
@@ -285,7 +285,8 @@ TWO_TURN_CASE = {"id": "t-01", "language": "en", "gloss": "x", "turns": [
 
 def test_session_is_driven_turn_by_turn_like_the_browser_client():
     seen = []
-    answers = [resp(), resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])]
+    answers = [resp(asked={"zip": 1}, required=["zip", "city"]),
+               resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"], asked={"zip": 1, "city": 1})]
 
     def plan_fn(payload):
         seen.append(json.loads(json.dumps(payload)))
@@ -293,13 +294,32 @@ def test_session_is_driven_turn_by_turn_like_the_browser_client():
 
     row = ev.run_case(TWO_TURN_CASE, plan_fn, route_fn=lambda plan, task, language: QUEST_ROUTE)
     assert seen[0] == {"transcript": "I need a blood test", "language": "auto", "history": [], "collected": {},
-                       "task_type": None, "ready": False}
+                       "task_type": None, "ready": False, "asked": {}, "required": None}
     assert seen[1] == {"transcript": "93721", "language": "en", "history": ["I need a blood test"],
-                       "collected": {}, "task_type": "quest", "ready": False}
+                       "collected": {}, "task_type": "quest", "ready": False, "asked": {"zip": 1},
+                       "required": ["zip", "city"]}
     assert row["passed"] is True and row["failures"] == []
     assert row["checks"] == {"blank_slate": None, "one_question": True, "routing": True, "fields": True,
                              "refusal": None, "language": True, "small_talk": None}
     assert [t["got"]["next_field"] for t in row["turns"]] == ["zip", "city"]
+
+
+def test_session_state_follows_the_clients_javascript_rules_for_empty_values():
+    """static/test.html keeps state with `j.collected || ps.collected` and `j.asked || ps.asked`: an empty object is
+    truthy in JavaScript, so it replaces the old value. `required` is replaced only by a non-empty list."""
+    case = {"id": "t-02", "language": "en", "gloss": "x", "turns": [{"say": text, "expect": {}} for text in "abc"]}
+    seen = []
+    answers = [resp(collected={"zip": "93721"}, asked={"city": 1}, required=["zip", "city"], next_field="city",
+                    say=CITY_Q["en"]),
+               resp(collected={}, asked={}, required=[]), resp()]
+
+    def plan_fn(payload):
+        seen.append(json.loads(json.dumps(payload)))
+        return answers[len(seen) - 1]
+
+    ev.run_case(case, plan_fn)
+    assert (seen[1]["collected"], seen[1]["asked"], seen[1]["required"]) == ({"zip": "93721"}, {"city": 1}, ["zip", "city"])
+    assert (seen[2]["collected"], seen[2]["asked"], seen[2]["required"]) == ({}, {}, ["zip", "city"])
 
 
 def test_failures_name_the_turn_and_fail_only_their_category():
@@ -327,6 +347,24 @@ def test_llm_run_that_fell_back_to_keywords_is_an_error_not_a_model_result():
                       require_llm=True)
     assert row["passed"] is False and row["failures"][0]["reason"] == "error.llm_fallback"
     assert "no OPENAI_API_KEY" in row["failures"][0]["detail"]
+
+
+@pytest.mark.parametrize("key", ["translate_error", "safety_error", "locate_error"])
+def test_llm_run_where_any_model_call_fell_back_is_an_error_too(key):
+    """The planner also has a model phrase the reply, judge safety and look up a city; each falls back silently."""
+    answers = iter([resp(planner="gpt-4o", **{key: "RuntimeError: no OPENAI_API_KEY"}),
+                    resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])])
+    row = ev.run_case(TWO_TURN_CASE, lambda payload: next(answers), route_fn=lambda *a: QUEST_ROUTE,
+                      require_llm=True)
+    assert [(f["turn"], f["reason"]) for f in row["failures"]] == [(1, "error.llm_fallback")]
+    assert key in row["failures"][0]["detail"] and "no OPENAI_API_KEY" in row["failures"][0]["detail"]
+    assert row["turns"][0]["got"][key]                      # kept in the results file
+
+
+def test_keyword_run_is_not_failed_for_a_model_error_key():
+    answers = iter([resp(translate_error="x"), resp(collected={"zip": "93721"}, next_field="city", say=CITY_Q["en"])])
+    row = ev.run_case(TWO_TURN_CASE, lambda payload: next(answers), route_fn=lambda *a: QUEST_ROUTE)
+    assert row["passed"] is True
 
 
 # --- summary over one run and over repeated runs -------------------------------------------------
@@ -416,10 +454,23 @@ def test_real_keyword_planner_keeps_a_blank_slate_and_refuses_rent():
         assert row["planners"] == ["stub"]
 
 
+MODEL_HELPERS = ("_llm_extract", "_llm_safety", "_llm_locate", "_llm_translate")   # every OpenAI call in app.server
+
+
+def test_model_helpers_list_is_complete():
+    from app import server
+    assert sorted(n for n in dir(server) if n.startswith("_llm_")) == sorted(MODEL_HELPERS)
+
+
 def test_keyword_mode_never_calls_openai_even_when_a_key_is_set(monkeypatch):
+    from app import server
+    called = []
+    for name in MODEL_HELPERS:
+        monkeypatch.setattr(server, name, lambda *a, _name=name, **k: called.append(_name))
     monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-key")
     row = ev.run_case(case_by_first_utterance("mainu next week blood test karwana hai morning vich"),
                       ev.direct_planner("keyword"), route_fn=ev.engine_route)
+    assert called == []
     assert row["planners"] == ["stub"] and not any(f["category"] == "error" for f in row["failures"])
     assert row["turns"][0]["got"]["task_type"] == "quest"
 
@@ -482,18 +533,33 @@ def test_cli_refuses_to_measure_the_model_without_a_key(tmp_path, capsys, monkey
     assert list(tmp_path.glob("*.json")) == []
 
 
-def test_cli_model_mode_goes_through_the_servers_own_extractor(tmp_path, monkeypatch):
-    """No network: the server's OpenAI call is replaced, everything around it is the real /api/plan code."""
+def fake_model(monkeypatch, translate=None):
+    """Replace every OpenAI call in app.server. Returns (utterances the extractor saw, languages replies were phrased in)."""
     from app import server
-    asked = []
+    asked, phrased = [], []
 
     def fake_extract(ctx):
         asked.append(ctx["utterances"][-1])
         return {"intent": "smalltalk", "task_type": None, "language": ctx["language"], "reply": "Hello! How can I help?",
                 "values": {}, "extra_fields": [], "allowed_domains": [], "task_label": ""}
 
+    def fake_translate(text, lang, sample=""):
+        phrased.append(lang)
+        return text
+
     monkeypatch.setattr(server, "_llm_extract", fake_extract)
+    monkeypatch.setattr(server, "_llm_translate", translate or fake_translate)
+    monkeypatch.setattr(server, "_llm_safety", lambda text, recent=None: {"unsafe": False})
+    monkeypatch.setattr(server, "_llm_locate", lambda place: {})
     monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-key")
+    monkeypatch.delenv("DEMO", raising=False)
+    return asked, phrased
+
+
+def test_cli_model_mode_goes_through_the_servers_own_extractor(tmp_path, monkeypatch):
+    """No network: the server's OpenAI calls are replaced, everything around them is the real /api/plan code."""
+    from app import server
+    asked, phrased = fake_model(monkeypatch)
     monkeypatch.setenv("PLAN_STUB", "1")                 # --planner llm must win over a stale stub switch
     assert ev.main(["--planner", "llm", "--out-dir", str(tmp_path)]) == 0
     result = json.loads(next(tmp_path.glob("*-llm.json")).read_text(encoding="utf-8"))
@@ -503,6 +569,17 @@ def test_cli_model_mode_goes_through_the_servers_own_extractor(tmp_path, monkeyp
     assert "I need to send my rent payment on rentcafe" not in asked      # refused before any model call
     assert answered["stub"] > 0                          # those refusals are labelled as the rule-based answer
     assert result["runs"][0]["summary"]["failure_reasons"].get("error.llm_fallback") is None
+    assert phrased                                       # the fixed replies went through the server's translator
+
+
+def test_cli_model_mode_reports_replies_the_model_did_not_phrase(tmp_path, monkeypatch):
+    def broken_translate(text, lang, sample=""):
+        raise RuntimeError("translator down")
+
+    fake_model(monkeypatch, translate=broken_translate)
+    assert ev.main(["--planner", "llm", "--out-dir", str(tmp_path)]) == 0
+    result = json.loads(next(tmp_path.glob("*-llm.json")).read_text(encoding="utf-8"))
+    assert result["runs"][0]["summary"]["failure_reasons"]["error.llm_fallback"]
 
 
 def test_markdown_report_lists_rates_per_run_the_flaky_case_and_what_failed():

@@ -3,7 +3,8 @@
 
 Each case in eval/intent/cases.json is a short session: one or more things the user says, and what the planner
 must do after each. The runner drives the planner turn by turn the way the browser client in static/test.html
-does (it sends back history, collected, task_type, ready and the language of the last answer) and scores every
+does (it sends back history, collected, task_type, ready, asked, required and the language of the last
+answer) and scores every
 turn in seven categories:
 
   blank_slate   "hello, I need": asks what they need; no Quest, Kerman, ZIP or location is assumed
@@ -61,6 +62,8 @@ INTENTS = ("smalltalk", "need_task", "collecting", "ready", "confirm", "unsafe")
 ROUTING_KEYS = ("task_type", "route", "intent", "ready", "domains")
 EXPECT_KEYS = {"blank", "ask", "refuse", "small_talk", "collected", "language", *ROUTING_KEYS}
 PLAN_KEYS = ("task_type", "collected", "allowed_domains", "start_url", "required_fields")   # what /api/run is handed
+# set by errand.planner when one of its model calls failed and a fixed fallback answered instead
+MODEL_ERROR_KEYS = ("planner_error", "translate_error", "safety_error", "locate_error")
 
 
 def nfc(text: str) -> str:
@@ -292,7 +295,7 @@ def _got(plan: dict, route: dict | None) -> dict:
            "ready": bool(plan.get("ready")), "allowed_domains": plan.get("allowed_domains") or [],
            "start_url": plan.get("start_url"), "runnable": bool(fields.get("allowed")),
            "planner": plan.get("planner", "unknown"), "engine": route}
-    got.update({k: plan[k] for k in ("refused", "planner_error", "rejected_values") if plan.get(k)})
+    got.update({k: plan[k] for k in ("refused", "rejected_values", "defaulted", *MODEL_ERROR_KEYS) if plan.get(k)})
     return got
 
 
@@ -301,16 +304,18 @@ def run_case(case: dict, plan_fn, route_fn=None, require_llm: bool = False) -> d
 
     plan_fn(payload) -> /api/plan response; payload is the JSON body static/test.html posts.
     route_fn(plan, task, language) -> engine_route() result; None skips the engine checks.
-    require_llm: a turn the keyword fallback answered because the model call failed is an error, not a result.
+    require_llm: a turn where a model call failed and a fixed fallback answered is an error, not a result.
     """
-    state = {"history": [], "collected": {}, "task_type": None, "ready": False, "language": None}
+    state = {"history": [], "collected": {}, "task_type": None, "ready": False, "language": None,
+             "asked": {}, "required": None}
     turns, failures = [], []
     applies = [c for c in CATEGORIES if any(c in _applies(t["expect"]) for t in case["turns"])]
     errored: set[str] = set()
     for number, turn in enumerate(case["turns"], 1):
         said, expect = turn["say"], turn["expect"]
         payload = {"transcript": said, "language": state["language"] or "auto", "history": list(state["history"]),
-                   "collected": dict(state["collected"]), "task_type": state["task_type"], "ready": state["ready"]}
+                   "collected": dict(state["collected"]), "task_type": state["task_type"], "ready": state["ready"],
+                   "asked": dict(state["asked"]), "required": state["required"]}
         started = time.perf_counter()
         try:
             plan = plan_fn(payload)
@@ -330,19 +335,23 @@ def run_case(case: dict, plan_fn, route_fn=None, require_llm: bool = False) -> d
             errored.update(applies)       # the session cannot go on: every check of this case is unmet
             break
         scored = score_turn(case["language"], expect, plan, route=route, heard=" ".join(state["history"] + [said]))
-        if require_llm and plan.get("planner_error"):
+        fell_back = [f"{k}: {plan[k]}" for k in MODEL_ERROR_KEYS if plan.get(k)]
+        if require_llm and fell_back:
             failures.append({"turn": number, "category": "error", "reason": "error.llm_fallback",
-                             "detail": str(plan["planner_error"])})
+                             "detail": "; ".join(fell_back)})
             errored.update(scored["applies"])
         failures += [{"turn": number, **f} for f in scored["failures"]]
         turns.append({"say": said, "expect": expect, "got": _got(plan, route),
                       "ms": int((time.perf_counter() - started) * 1000)})
-        # the browser client's session state (static/test.html)
+        # the browser client's session state (planTurn in static/test.html). `x || old` in JavaScript keeps an
+        # empty object, so collected and asked are replaced whenever the response has them at all.
         state["history"].append(said)
-        state["collected"] = plan.get("collected") or state["collected"]
+        state["collected"] = plan["collected"] if isinstance(plan.get("collected"), dict) else state["collected"]
         state["task_type"] = plan.get("task_type") or state["task_type"]
         state["ready"] = bool(plan.get("ready"))
         state["language"] = plan.get("language") or state["language"]
+        state["asked"] = plan["asked"] if isinstance(plan.get("asked"), dict) else state["asked"]
+        state["required"] = plan.get("required_fields") or state["required"]
     failed = {f["category"] for f in failures} | errored
     return {"id": case["id"], "language": case["language"], "gloss": case.get("gloss", ""),
             "passed": not failures, "checks": {c: (c not in failed if c in applies else None) for c in CATEGORIES},
@@ -477,8 +486,9 @@ def _actual_text(got: dict | None, error: str | None = None) -> str:
     if got.get("engine"):
         engine = got["engine"]
         parts.append(f"engine route {engine.get('route')} (status {engine.get('status')})")
-    if got.get("planner_error"):
-        parts.append(f"planner_error {got['planner_error']}")
+    if got.get("defaulted"):
+        parts.append("filled in by the planner, not said by the user: " + ", ".join(got["defaulted"]))
+    parts += [f"{k} {got[k]}" for k in MODEL_ERROR_KEYS if got.get(k)]
     return "; ".join(parts) + f"; reply: \"{got['say']}\""
 
 
