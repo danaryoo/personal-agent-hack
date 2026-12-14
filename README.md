@@ -1,5 +1,5 @@
 # Voice Errand Agent (Personal Agents Hackathon)
-Voice-first errand agent for Spanish / Punjabi / English speakers.
+Voice-first errand agent for Spanish / Punjabi / Korean speakers.
 Stack: Python FastAPI · OpenAI Realtime (voice) · Notte (browser) · smolvm (sandbox) · traceroot (traces).
 
     uv venv && uv pip install -r requirements.txt
