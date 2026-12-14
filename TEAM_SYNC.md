@@ -235,7 +235,7 @@ Or `{}` if there is no playbook file.
 
 ## Open questions
 
-- Will danaryoo's side reuse the (5) safety/smolvm, (7) live progress and (9) traceroot/learning-loop work listed above, or rebuild it?
+- Resolved in the danaryoo entries below: reuse the existing safety/smolvm, progress and TraceRoot/learning-loop work.
 - The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
 
 - (Harry side, 2026-12-13 ~1:20 PM PT, for danaryoo) Proposed policy.py change, NOT made: add `domains: list[str] | None = None` to `Policy.__init__` (`self.domains = domains if domains is not None else ALLOWED_TASKS.get(task_type, {}).get("domains", [])`) and let `check_task()` allow the plan task types `store_hours`, `package_tracking`, `generic` when `self.domains` is non-empty. Until then harry/any-task does this from our side in engine._plan_policy: it builds Policy(task_type), sets pol.domains to the plan's validated domains (quest/dmv/passport keep policy.py's own domains), and records the task decision with pol.decide("task_allowlist", ...). Policy.check() still enforces domain, $0 cap, confirm gate, action cap, timeout.
@@ -263,7 +263,7 @@ Or `{}` if there is no playbook file.
 ## Open questions
 
 - The voice `/test` page depends on the current `GET /api/run/{id}` and `say` format; please post here before changing either.
-- Could Harry's UI show a live Notte viewer link/panel during the run? The current page shows step progress but does not render metrics.notte_viewer_url, which is only attached to the run result when the errand returns. Can the viewer URL be exposed as soon as the browser session starts while preserving the existing run/status response format?
+- Resolved for a separate presenter: `GET /live` shows the Notte viewer and live steps/policy; use it alongside `/test`. The `/test` page itself still does not embed the browser viewer.
 
 ## danaryoo entry: 2026-12-13 ~12:55 PM PT (branch `dana/any-task-support`)
 
@@ -312,3 +312,13 @@ Also changed:
 - 2026-12-13 ~3:20 PM PT (danaryoo, your files too): (1) locked Punjabi returned 502: OpenAI rejects language="pa" for transcription; now omitted for pa only. (2) Korean run failed at booking: phone had Korean digit words and name/address were in Hangul, which Quest rejects. `planner.plan_turn(english=...)` (`_llm_english` in server.py) puts city, address and names into English letters; an email or unreadable phone is asked for again. Live: Korean details reached review, verified.
 
 - 2026-12-13 ~3:22 PM PT (danaryoo): merged `harry/any-task` (c451572). Punjabi: kept no-language-code (not Hindi), `PA_STT_PROMPT` removed, your test updated. `quest.py`: your FormFiller plus the early stop if Continue fails. Fixed `formfill._cmp` for selects ("CA" vs "California"), which failed every live run at `state`. 123 tests pass; live sandboxed run verified (45 s).
+
+### 2026-12-13 ~4:04 PM PT — judging alignment review
+- Reviewed both event PDFs and the current implementation. Offline suite: 126 tests pass; 10 real-model tests skipped with live credentials disabled.
+- The code paths exist for SmolVM, Notte and TraceRoot. `/live` provides the Notte viewer, live steps/policy and run metrics separately from `/test`; no API shape changed.
+- Evidence gap for criterion 04: the saved SmolVM proof (`runs_seed/live_949981d6605f4472a763ec787eb1ae28.json`) has a verified Quest run and Notte session but no TraceRoot trace or replay URL. The eval runs with TraceRoot and Notte replay report `sandbox=host`. No saved artifact currently demonstrates all three in one replayable run.
+- Criterion 02: `eval/report.md` is a three-case custom eval. Run 1 is 3/3 verified; Run 2 is 2/3, with the Punjabi case timing out at 248.2s. Average time is 107.8s vs 108.2s and browser actions are unchanged, so this report does not show an overall improvement. It predates later language/form fixes and should be refreshed or presented as a regression analysis.
+- In the current shell, `ERRAND_SANDBOX` and `ERRAND_ALLOW_CONFIRM` are unset, so execution defaults to host mode and leaves final booking disabled. The Quest hostname is allowlisted, but the repo does not establish that it is a test tenant; the event requires a demo environment/test account. Do not enable final confirmation until the authorized environment and Harry's confirmation are clear.
+- `README.md` and `HACKATHON_PLAN.md` still describe the earlier appointment/payment scope; the current app supports broader language/task flows and refuses financial actions.
+- API changes: none. No implementation files changed during this review.
+- Open items: produce one authorized SmolVM + Notte + TraceRoot run with a saved replay; confirm Quest is an approved demo/test tenant and whether Harry approves enabling final confirmation; refresh or clearly present the before/after eval results.
